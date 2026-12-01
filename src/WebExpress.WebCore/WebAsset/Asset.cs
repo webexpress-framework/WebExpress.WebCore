@@ -70,7 +70,7 @@ namespace WebExpress.WebCore.WebAsset
             _contentType = ResolveContentType(_assetContext);
             // a stylesheet is delivered with the files it addresses rewritten to their
             // fingerprinted names, the content its own fingerprint is taken from
-            _payload = new(() => new AssetPayload(AssetFingerprint.ReadContent(assembly, _embeddedResource), _contentType));
+            _payload = AssetPayload.ForEmbedded(assembly, _embeddedResource, _contentType);
         }
 
         /// <summary>

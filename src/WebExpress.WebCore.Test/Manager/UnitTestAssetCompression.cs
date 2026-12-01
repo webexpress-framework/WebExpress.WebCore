@@ -111,6 +111,28 @@ namespace WebExpress.WebCore.Test.Manager
         }
 
         /// <summary>
+        /// Tests that the plain and the versioned address of a file answer from one payload, so
+        /// the file is compressed and held once however many addresses it is mounted on.
+        /// </summary>
+        [Fact]
+        public void EveryAddressOfAFileSharesOneCompression()
+        {
+            // arrange
+            var componentHub = CreateComponentHub();
+            var application = componentHub.ApplicationManager.GetApplications(typeof(TestApplicationA)).First();
+            var plugin = componentHub.PluginManager.GetPlugin(typeof(TestPlugin));
+            var versioned = "http://localhost:8080" + componentHub.AssetManager.GetVersionedAssetRoute(application, plugin, "/assets/css/mycss.css");
+
+            // act
+            var plain = Send(componentHub, Uri, "Accept-Encoding: gzip\n");
+            var other = Send(componentHub, versioned, "Accept-Encoding: gzip\n");
+
+            // validation
+            Assert.Equal("gzip", other.Header.CustomHeader["Content-Encoding"]);
+            Assert.Same((byte[])plain.Content, (byte[])other.Content);
+        }
+
+        /// <summary>
         /// Tests that a client revalidating its compressed copy is told it is current, and that a
         /// client presenting the tag of another representation receives the content.
         /// </summary>

@@ -1,9 +1,12 @@
 using System;
+using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.Globalization;
 using System.IO;
 using System.IO.Compression;
 using System.Linq;
+using System.Reflection;
+using System.Runtime.CompilerServices;
 using System.Threading.Tasks;
 using WebExpress.WebCore.WebMessage;
 
@@ -52,6 +55,8 @@ namespace WebExpress.WebCore.WebAsset
             ContentType.Bmp
         ];
 
+        private static readonly ConditionalWeakTable<Assembly, ConcurrentDictionary<string, Lazy<AssetPayload>>> Embedded = [];
+
         private readonly Lazy<Task<byte[]>> _brotli;
         private readonly Lazy<byte[]> _gzip;
 
@@ -97,6 +102,33 @@ namespace WebExpress.WebCore.WebAsset
                 ? Task.Run(() => Smaller(CompressBrotli(Data)))
                 : Task.FromResult(Smaller(CompressBrotli(Data))));
             _gzip = new(() => Smaller(CompressGzip(Data)));
+        }
+
+        /// <summary>
+        /// Returns the payload of an embedded file, created on first use and shared by every
+        /// address the file is mounted on.
+        /// </summary>
+        /// <remarks>
+        /// A file is mounted on its plain and on its fingerprinted address, in every application
+        /// its plugin is bound to. Its content and so each compressed representation are the same
+        /// on all of them, and the icon set alone has close to two thousand drawings; a payload
+        /// per address would compress and hold each of them several times. The payloads are kept
+        /// per assembly, like the fingerprints, so they leave with an unloaded plugin.
+        /// </remarks>
+        /// <param name="assembly">The assembly the resource is embedded in.</param>
+        /// <param name="resource">The embedded resource name.</param>
+        /// <param name="contentType">The content type, which follows from the extension of the resource.</param>
+        /// <returns>The shared, lazily created payload.</returns>
+        internal static Lazy<AssetPayload> ForEmbedded(Assembly assembly, string resource, ContentType contentType)
+        {
+            if (assembly is null || resource is null)
+            {
+                return new Lazy<AssetPayload>(() => new AssetPayload(null, contentType));
+            }
+
+            return Embedded
+                .GetValue(assembly, _ => new ConcurrentDictionary<string, Lazy<AssetPayload>>(StringComparer.Ordinal))
+                .GetOrAdd(resource, x => new Lazy<AssetPayload>(() => new AssetPayload(AssetFingerprint.ReadContent(assembly, x), contentType)));
         }
 
         /// <summary>
