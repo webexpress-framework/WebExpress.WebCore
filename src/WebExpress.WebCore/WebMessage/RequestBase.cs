@@ -227,6 +227,10 @@ namespace WebExpress.WebCore.WebMessage
         /// curl, health checks and many XHR calls send no Accept-Language; such a request is
         /// answered from the fallback without an exception, which was thrown and swallowed on
         /// every read before.
+        /// Only cultures the runtime predefines are accepted. The runtime caches every culture
+        /// it hands out by name for the lifetime of the process, and with ICU nearly every
+        /// well-formed tag would be accepted, so a client sending ever new tags could grow
+        /// that cache without bound.
         /// </remarks>
         /// <returns>The culture of the request.</returns>
         private CultureInfo ResolveCulture()
@@ -240,7 +244,7 @@ namespace WebExpress.WebCore.WebMessage
             {
                 try
                 {
-                    return CultureInfo.GetCultureInfo(language);
+                    return CultureInfo.GetCultureInfo(language, predefinedOnly: true);
                 }
                 catch (CultureNotFoundException)
                 {

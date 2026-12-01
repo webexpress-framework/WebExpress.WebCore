@@ -46,6 +46,8 @@ namespace WebExpress.WebCore.Test.Message
         /// <summary>
         /// The culture follows the first language the client accepts; a request without a usable
         /// language - curl, health checks, a wildcard or an unknown tag - gets the server culture.
+        /// A well-formed tag the runtime does not predefine is refused as well, as the runtime
+        /// would otherwise cache a culture for every tag a client invents.
         /// </summary>
         /// <param name="acceptLanguage">The Accept-Language header, or null when it is absent.</param>
         /// <param name="expected">The name of the expected culture.</param>
@@ -56,6 +58,7 @@ namespace WebExpress.WebCore.Test.Message
         [InlineData("", "en")]
         [InlineData("*", "en")]
         [InlineData("not a culture!", "en")]
+        [InlineData("xq-zz9k7", "en")]
         public void CultureFollowsAcceptLanguage(string acceptLanguage, string expected)
         {
             // arrange
