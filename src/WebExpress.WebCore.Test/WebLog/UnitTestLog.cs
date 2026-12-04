@@ -11,6 +11,15 @@ namespace WebExpress.WebCore.Test.WebLog
     public class UnitTestLog
     {
         /// <summary>
+        /// The drain timeout of the tests that check a flushed console for completeness. The
+        /// writer is shared by the whole process, so a loaded machine or a debugger that pauses
+        /// it for longer than the five seconds of a host would leave the output incomplete; a
+        /// writer that really hangs still fails these tests, just later. The tests run in the
+        /// non-parallel collection, so no other test sees the raised timeout.
+        /// </summary>
+        private static readonly TimeSpan PatientDrainTimeout = TimeSpan.FromMinutes(1);
+
+        /// <summary>
         /// Creates a unique temporary directory for file-based tests.
         /// </summary>
         /// <returns>The path of the created directory.</returns>
@@ -254,9 +263,11 @@ namespace WebExpress.WebCore.Test.WebLog
             var originalOutput = Console.Out;
             using var output = new SlowWriter(TimeSpan.FromMilliseconds(500), "console-line-");
             var stopwatch = new System.Diagnostics.Stopwatch();
+            var drainTimeout = Log.ConsoleDrainTimeout;
 
             try
             {
+                Log.ConsoleDrainTimeout = PatientDrainTimeout;
                 Console.SetOut(output);
 
                 // act
@@ -277,6 +288,7 @@ namespace WebExpress.WebCore.Test.WebLog
             finally
             {
                 Console.SetOut(originalOutput);
+                Log.ConsoleDrainTimeout = drainTimeout;
             }
 
             // validation
@@ -337,9 +349,11 @@ namespace WebExpress.WebCore.Test.WebLog
             var log = new Log { LogMode = LogMode.Off };
             var originalOutput = Console.Out;
             using var output = new StringWriter();
+            var drainTimeout = Log.ConsoleDrainTimeout;
 
             try
             {
+                Log.ConsoleDrainTimeout = PatientDrainTimeout;
                 Console.SetOut(output);
 
                 // act
@@ -360,6 +374,7 @@ namespace WebExpress.WebCore.Test.WebLog
             finally
             {
                 Console.SetOut(originalOutput);
+                Log.ConsoleDrainTimeout = drainTimeout;
             }
 
             // validation

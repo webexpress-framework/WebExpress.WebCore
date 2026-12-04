@@ -54,8 +54,18 @@ namespace WebExpress.WebCore.WebLog
         // the thread pool - and a saturated pool (a loaded host, a parallel test run) then left
         // the queue undrained until every flush ran into its timeout.
         private static readonly BlockingCollection<ConsoleLine> _console = new(10_000);
-        private static readonly TimeSpan _consoleDrainTimeout = TimeSpan.FromSeconds(5);
         private const int _consoleBatchSize = 256;
+
+        /// <summary>
+        /// Gets or sets how long a caller waits for the console writer: a full queue slows an
+        /// entry down at most this long, and a flush gives up after it.
+        /// </summary>
+        /// <remarks>
+        /// Five seconds bound how long a stalled console delays a shutdown. Settable for tests
+        /// only: a test that checks the complete output of a flush must not fail because a loaded
+        /// machine paused the process for longer than that.
+        /// </remarks>
+        internal static TimeSpan ConsoleDrainTimeout { get; set; } = TimeSpan.FromSeconds(5);
 
         // the background writer and the direct fallback must not interleave their color changes
         private static readonly Lock _consoleWriteLock = new();
@@ -346,7 +356,7 @@ namespace WebExpress.WebCore.WebLog
             }
 
             // a timed-out add is never queued, so a dropped entry cannot show up twice
-            return _console.TryAdd(line, _consoleDrainTimeout);
+            return _console.TryAdd(line, ConsoleDrainTimeout);
         }
 
         /// <summary>
@@ -362,7 +372,7 @@ namespace WebExpress.WebCore.WebLog
                 return;
             }
 
-            using var timeout = new CancellationTokenSource(_consoleDrainTimeout);
+            using var timeout = new CancellationTokenSource(ConsoleDrainTimeout);
             var done = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
             var marker = new ConsoleLine(null, null, done);
 
