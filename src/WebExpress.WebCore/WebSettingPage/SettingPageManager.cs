@@ -763,8 +763,15 @@ namespace WebExpress.WebCore.WebSettingPage
                 _registered.RemoveWhere(x => x.PluginContext == pluginContext);
             }
 
-            _categoryDictionary.Remove(pluginContext);
-            _groupDictionary.Remove(pluginContext);
+            foreach (var settingCategoryItem in _categoryDictionary.Remove(pluginContext))
+            {
+                OnRemoveSettingCategory(settingCategoryItem.SettingCategoryContext);
+            }
+
+            foreach (var settingGroupItem in _groupDictionary.Remove(pluginContext))
+            {
+                OnRemoveSettingGroup(settingGroupItem.SettingGroupContext);
+            }
 
             foreach (var settingPageItem in _pageDictionary.Remove(pluginContext))
             {
@@ -783,8 +790,15 @@ namespace WebExpress.WebCore.WebSettingPage
                 _registered.RemoveWhere(x => x.ApplicationContext == applicationContext);
             }
 
-            _categoryDictionary.Remove(applicationContext);
-            _groupDictionary.Remove(applicationContext);
+            foreach (var settingCategoryItem in _categoryDictionary.Remove(applicationContext))
+            {
+                OnRemoveSettingCategory(settingCategoryItem.SettingCategoryContext);
+            }
+
+            foreach (var settingGroupItem in _groupDictionary.Remove(applicationContext))
+            {
+                OnRemoveSettingGroup(settingGroupItem.SettingGroupContext);
+            }
 
             foreach (var settingPageItem in _pageDictionary.Remove(applicationContext))
             {

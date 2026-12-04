@@ -417,7 +417,7 @@ namespace WebExpress.WebCore.WebSocket
                         Attributes = EndpointManager.GetAttributeInstances(attributes)
                     };
 
-                    var socketItem = new SocketItem(_componentHub?.EndpointManager)
+                    var socketItem = new SocketItem()
                     {
                         EndpointId = new ComponentId(id),
                         PluginContext = pluginContext,

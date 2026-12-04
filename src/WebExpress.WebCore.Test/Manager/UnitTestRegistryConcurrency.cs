@@ -63,6 +63,35 @@ namespace WebExpress.WebCore.Test.Manager
         }
 
         /// <summary>
+        /// Verifies that removing a plugin announces each of its setting categories and groups.
+        /// They left the registry without raising their remove events, so a listener kept the
+        /// categories and groups of a plugin that was gone.
+        /// </summary>
+        [Fact]
+        public void RemovingAPluginAnnouncesItsSettingCategoriesAndGroups()
+        {
+            // arrange
+            var componentHub = UnitTestFixture.CreateAndRegisterComponentHubMock();
+            var plugin = componentHub.PluginManager.GetPlugin(typeof(TestPlugin));
+            var settingPageManager = componentHub.SettingPageManager as WebExpress.WebCore.WebSettingPage.SettingPageManager;
+            var categories = componentHub.SettingPageManager.SettingCategories.Count();
+            var groups = componentHub.SettingPageManager.SettingGroups.Count();
+            var removedCategories = new List<WebExpress.WebCore.WebSettingPage.ISettingCategoryContext>();
+            var removedGroups = new List<WebExpress.WebCore.WebSettingPage.ISettingGroupContext>();
+            settingPageManager.RemoveSettingCategory += (sender, e) => removedCategories.Add(e);
+            settingPageManager.RemoveSettingGroup += (sender, e) => removedGroups.Add(e);
+
+            // act
+            settingPageManager.Remove(plugin);
+
+            // validation
+            Assert.True(categories > 0);
+            Assert.True(groups > 0);
+            Assert.Equal(categories, removedCategories.Count);
+            Assert.Equal(groups, removedGroups.Count);
+        }
+
+        /// <summary>
         /// Verifies that removing a plugin announces each of its includes and leaves none behind.
         /// </summary>
         [Fact]

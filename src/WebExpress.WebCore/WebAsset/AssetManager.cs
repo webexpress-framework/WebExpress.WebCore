@@ -246,7 +246,7 @@ namespace WebExpress.WebCore.WebAsset
                 Version = version
             };
 
-            var assetItem = new AssetItem(_componentHub?.AssetManager)
+            var assetItem = new AssetItem()
             {
                 AssetClass = assetClass,
                 AssetContext = assetContext,

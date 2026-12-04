@@ -194,7 +194,7 @@ namespace WebExpress.WebCore.WebInclude
                             : includeFiles
                     };
 
-                    var includeItem = new IncludeItem(_componentHub)
+                    var includeItem = new IncludeItem()
                     {
                         IncludeId = includeContext.IncludeId,
                         PluginContext = pluginContext,

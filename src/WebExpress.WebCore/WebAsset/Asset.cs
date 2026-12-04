@@ -26,7 +26,6 @@ namespace WebExpress.WebCore.WebAsset
         private const int VersionLength = 12;
 
         private readonly string _cacheControl;
-        private readonly IComponentHub _componentHub;
         private readonly IAssetContext _assetContext;
         private readonly IHttpServerContext _httpServerContext;
         private readonly string _embeddedResource;
@@ -56,7 +55,6 @@ namespace WebExpress.WebCore.WebAsset
         /// <param name="embeddedResource">The embedded resource name.</param>
         public Asset(IComponentHub componentHub, IAssetContext assetContext, IHttpServerContext httpServerContext, string embeddedResource)
         {
-            _componentHub = componentHub;
             _assetContext = assetContext;
             _httpServerContext = httpServerContext;
             _embeddedResource = embeddedResource;
