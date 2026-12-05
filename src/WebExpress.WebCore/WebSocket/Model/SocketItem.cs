@@ -80,14 +80,6 @@ namespace WebExpress.WebCore.WebSocket.Model
         public ISocket Instance { get; set; }
 
         /// <summary>
-        /// Initializes a new instance of the class.
-        /// </summary>
-        /// <param name="endpointManager">The endpoint manager responsible for managing endpoints.</param>
-        internal SocketItem(IEndpointManager endpointManager)
-        {
-        }
-
-        /// <summary>
         /// Performs application-specific tasks related to sharing, returning, or resetting unmanaged resources.
         /// </summary>
         public void Dispose()

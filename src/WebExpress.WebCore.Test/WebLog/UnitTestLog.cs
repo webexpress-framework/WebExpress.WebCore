@@ -11,6 +11,15 @@ namespace WebExpress.WebCore.Test.WebLog
     public class UnitTestLog
     {
         /// <summary>
+        /// The drain timeout of the tests that check a flushed console for completeness. The
+        /// writer is shared by the whole process, so a loaded machine or a debugger that pauses
+        /// it for longer than the five seconds of a host would leave the output incomplete; a
+        /// writer that really hangs still fails these tests, just later. The tests run in the
+        /// non-parallel collection, so no other test sees the raised timeout.
+        /// </summary>
+        private static readonly TimeSpan PatientDrainTimeout = TimeSpan.FromMinutes(1);
+
+        /// <summary>
         /// Creates a unique temporary directory for file-based tests.
         /// </summary>
         /// <returns>The path of the created directory.</returns>
@@ -252,11 +261,13 @@ namespace WebExpress.WebCore.Test.WebLog
             var log = new Log { LogMode = LogMode.Off };
             var lines = string.Join(Environment.NewLine, Enumerable.Range(0, 20).Select(x => $"console-line-{x}"));
             var originalOutput = Console.Out;
-            using var output = new SlowWriter(TimeSpan.FromMilliseconds(500));
+            using var output = new SlowWriter(TimeSpan.FromMilliseconds(500), "console-line-");
             var stopwatch = new System.Diagnostics.Stopwatch();
+            var drainTimeout = Log.ConsoleDrainTimeout;
 
             try
             {
+                Log.ConsoleDrainTimeout = PatientDrainTimeout;
                 Console.SetOut(output);
 
                 // act
@@ -277,6 +288,7 @@ namespace WebExpress.WebCore.Test.WebLog
             finally
             {
                 Console.SetOut(originalOutput);
+                Log.ConsoleDrainTimeout = drainTimeout;
             }
 
             // validation
@@ -285,18 +297,26 @@ namespace WebExpress.WebCore.Test.WebLog
         }
 
         /// <summary>
-        /// A console whose every write takes a while, as a redirected or captured console does.
+        /// A console whose writes of the test's own entries take a while, as a redirected or
+        /// captured console does. The console is shared by the whole process, so entries other
+        /// tests log meanwhile pass through it as well; they are written at once, or each of their
+        /// blocks would hold up the test's entry until the flush gives up.
         /// </summary>
-        /// <param name="delay">The time a write takes.</param>
-        private sealed class SlowWriter(TimeSpan delay) : StringWriter
+        /// <param name="delay">The time a write of the test's entries takes.</param>
+        /// <param name="marker">The text that identifies the test's entries.</param>
+        private sealed class SlowWriter(TimeSpan delay, string marker) : StringWriter
         {
             /// <summary>
-            /// Writes a block of entries after the delay.
+            /// Writes a block of entries, after the delay if it holds the test's entries.
             /// </summary>
             /// <param name="value">The block.</param>
             public override void Write(string value)
             {
-                Thread.Sleep(delay);
+                if (value?.Contains(marker, StringComparison.Ordinal) == true)
+                {
+                    Thread.Sleep(delay);
+                }
+
                 base.Write(value);
             }
         }
@@ -329,9 +349,11 @@ namespace WebExpress.WebCore.Test.WebLog
             var log = new Log { LogMode = LogMode.Off };
             var originalOutput = Console.Out;
             using var output = new StringWriter();
+            var drainTimeout = Log.ConsoleDrainTimeout;
 
             try
             {
+                Log.ConsoleDrainTimeout = PatientDrainTimeout;
                 Console.SetOut(output);
 
                 // act
@@ -352,6 +374,7 @@ namespace WebExpress.WebCore.Test.WebLog
             finally
             {
                 Console.SetOut(originalOutput);
+                Log.ConsoleDrainTimeout = drainTimeout;
             }
 
             // validation

@@ -1,4 +1,5 @@
 ﻿using System;
+using WebExpress.WebCore.WebEndpoint;
 
 namespace WebExpress.WebCore.WebAsset.Model
 {
@@ -7,8 +8,6 @@ namespace WebExpress.WebCore.WebAsset.Model
     /// </summary>
     internal class AssetItem : IDisposable
     {
-        private readonly IAssetManager _assetManager;
-
         /// <summary>
         /// Gets or sets the type of asset.
         /// </summary>
@@ -25,13 +24,10 @@ namespace WebExpress.WebCore.WebAsset.Model
         public IAssetContext AssetContext { get; internal set; }
 
         /// <summary>
-        /// Initializes a new instance of the class.
+        /// Gets the route of the same file with the hash of its content in the name, or null
+        /// when the file has no versioned address.
         /// </summary>
-        /// <param name="assetManager">The asset manager.</param>
-        internal AssetItem(IAssetManager assetManager)
-        {
-            _assetManager = assetManager;
-        }
+        public IRoute VersionedRoute { get; internal set; }
 
         /// <summary>
         /// Performs application-specific tasks related to sharing, returning, or resetting unmanaged resources.

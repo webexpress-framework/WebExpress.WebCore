@@ -14,8 +14,6 @@ namespace WebExpress.WebCore.WebHtml
     /// </remarks>
     public static class RandomId
     {
-        private static readonly RandomNumberGenerator Rng = RandomNumberGenerator.Create();
-
         /// <summary>
         /// Generates a random unique identifier. The identifier is not deterministic
         /// and will differ on every call.
