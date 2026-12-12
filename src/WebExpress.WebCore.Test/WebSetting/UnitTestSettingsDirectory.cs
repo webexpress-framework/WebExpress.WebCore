@@ -269,16 +269,22 @@ namespace WebExpress.WebCore.Test.WebSetting
         /// <summary>
         /// Verifies that disposal prevents a delayed watcher callback from publishing changes.
         /// </summary>
+        /// <remarks>
+        /// The provider is disposed while the callback waits out the reload delay. The delay is
+        /// long against the pause before the disposal: the tests run in parallel, and a pause
+        /// that resumes late would otherwise let the reload run - rightly - before the disposal.
+        /// </remarks>
         [Fact]
         public async System.Threading.Tasks.Task DisposedWatcherDoesNotReload()
         {
             // arrange
+            const int reloadDelay = 2000;
             Write("webexpress.settings.json", "{}");
             using var provider = new SettingsDirectoryConfigurationProvider(new()
             {
                 Path = _directory,
                 ReloadOnChange = true,
-                ReloadDelay = 300
+                ReloadDelay = reloadDelay
             });
             provider.Load();
             var reloadToken = provider.GetReloadToken();
@@ -288,7 +294,7 @@ namespace WebExpress.WebCore.Test.WebSetting
             await System.Threading.Tasks.Task.Delay(100, TestContext.Current.CancellationToken);
             provider.Dispose();
             Directory.Delete(_directory, true);
-            await System.Threading.Tasks.Task.Delay(500, TestContext.Current.CancellationToken);
+            await System.Threading.Tasks.Task.Delay(reloadDelay + 500, TestContext.Current.CancellationToken);
 
             // validation
             Assert.False(reloadToken.HasChanged);
