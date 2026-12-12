@@ -43,6 +43,11 @@ namespace WebExpress.WebCore.WebPackage.Model
         public string Icon { get; set; }
 
         /// <summary>
+        /// Gets the manifest icon as a data URI so it can be displayed before the package starts.
+        /// </summary>
+        public string IconDataUri { get; internal set; }
+
+        /// <summary>
         /// Gets or sets the readme file of the package (md format).
         /// </summary>
         public string Readme { get; set; }

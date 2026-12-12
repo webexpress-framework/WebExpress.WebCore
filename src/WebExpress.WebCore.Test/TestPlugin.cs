@@ -9,7 +9,7 @@ namespace WebExpress.WebCore.Test
     /// </summary>
     [Name("TestPlugin")]
     [Description("plugin.description")]
-    [Icon("/assets/img/Logo.png")]
+    [Icon("/assets/img/myicon.svg")]
     [Application<TestApplicationA>()]
     [Application<TestApplicationB>()]
     [Application<IApplication>()]

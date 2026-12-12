@@ -827,9 +827,55 @@ namespace WebExpress.WebCore.Test.Manager
         }
 
         /// <summary>
+        /// A stopped package keeps the icon of its plugin in the catalog only for the file it was
+        /// read from: a file replaced under the same name and version - while the server was
+        /// stopped, say - drops it, so the page shows the icon of the new manifest instead of the
+        /// earlier one until the next activation.
+        /// </summary>
+        [Fact]
+        public void StoppedPackageDropsTheIconOfAReplacedFile()
+        {
+            // arrange
+            var httpServerContext = UnitTestFixture.CreateHttpServerContextMock();
+            var componentHub = UnitTestFixture.CreateComponentHubMock(httpServerContext);
+            var packageManager = componentHub.PackageManager as PackageManager;
+            var packagePath = httpServerContext.PackagePath;
+            var packageFile = Path.Combine(packagePath, "iconstamp.1.0.0.wxp");
+            var stampOf = typeof(PackageManager).GetMethod("StampOf", BindingFlags.Instance | BindingFlags.NonPublic);
+
+            try
+            {
+                Directory.CreateDirectory(packagePath);
+                CreatePackageArchive(packageFile, "iconstamp", "1.0.0");
+                packageManager.Scan();
+
+                var package = packageManager.Catalog.Packages.Single(x => x?.File == "iconstamp.1.0.0.wxp");
+                package.State = PackageCatalogItemState.Disable;
+                package.PluginIconDataUri = "data:image/svg+xml;base64,AA==";
+                package.PluginIconStamp = (string)stampOf.Invoke(packageManager, [package]);
+
+                // act + validation (the file it was read from: the icon stays)
+                packageManager.Scan();
+                Assert.Equal("data:image/svg+xml;base64,AA==", package.PluginIconDataUri);
+
+                // act + validation (the file replaced under the same name and version, same manifest: the icon goes)
+                File.Delete(packageFile);
+                CreatePackageArchive(packageFile, "iconstamp", "1.0.0");
+                File.SetLastWriteTimeUtc(packageFile, DateTime.UtcNow.AddMinutes(1));
+                packageManager.Scan();
+                Assert.Null(package.PluginIconDataUri);
+                Assert.Null(package.PluginIconStamp);
+            }
+            finally
+            {
+                Directory.Delete(packagePath, true);
+            }
+        }
+
+        /// <summary>
         /// A built-in plugin is deactivated by withdrawing its plugin and activated by registering
-        /// it again from its loaded assembly; it stays listed in between, and the decision is
-        /// recorded in the catalog so that it outlives the process.
+        /// it again from its loaded assembly. Its catalog entry keeps the icon while it is
+        /// stopped, and the decision to stop it outlives the process.
         /// </summary>
         [Fact]
         public void BuiltInPluginCanBeDeactivatedAndActivatedAgain()
@@ -852,8 +898,10 @@ namespace WebExpress.WebCore.Test.Manager
                 var deactivated = packageManager.DeactivatePackage(pluginId);
                 Assert.True(deactivated.Success, deactivated.Message);
                 Assert.DoesNotContain(componentHub.PluginManager.Plugins, x => x.PluginId.ToString() == pluginId);
-                Assert.Equal(PackageCatalogItemState.Disable, packageManager.GetPackage(pluginId)?.State);
-                Assert.True(packageManager.GetPackage(pluginId)?.BuiltIn);
+                var stopped = packageManager.GetPackage(pluginId);
+                Assert.Equal(PackageCatalogItemState.Disable, stopped.State);
+                Assert.True(stopped.BuiltIn);
+                Assert.StartsWith("data:image/svg+xml;base64,", stopped.PluginIconDataUri);
                 Assert.Contains($"<disabled>{pluginId}</disabled>", File.ReadAllText(catalogFile), StringComparison.Ordinal);
 
                 // act + validation (activated: registered again, no longer recorded)

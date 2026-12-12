@@ -5,7 +5,7 @@ namespace WebExpress.WebCore.WebAttribute
     /// <summary>
     /// Attribute to specify an icon for a plugin, application, or status page.
     /// </summary>
-    [AttributeUsage(AttributeTargets.Class, AllowMultiple = false)]
+    [AttributeUsage(AttributeTargets.Class | AttributeTargets.Assembly, AllowMultiple = false)]
     public class IconAttribute : Attribute, IPluginAttribute, IApplicationAttribute, IStatusPageAttribute
     {
         /// <summary>

@@ -39,6 +39,21 @@ namespace WebExpress.WebCore.WebPackage.Model
         public List<string> InstalledSettings { get; set; } = [];
 
         /// <summary>
+        /// Gets or sets the embedded plugin icon as a data URI so a stopped package can still display it after a restart.
+        /// </summary>
+        [XmlElement("pluginIcon")]
+        public string PluginIconDataUri { get; set; }
+
+        /// <summary>
+        /// Gets or sets the stamp of the package file the <see cref="PluginIconDataUri"/> was read
+        /// from (its last write time and length). The icon holds only for that file: a file
+        /// replaced while the server was stopped - under the same name and version - has a
+        /// stamp of its own, and the icon of the earlier file is dropped instead of shown.
+        /// </summary>
+        [XmlElement("pluginIconStamp")]
+        public string PluginIconStamp { get; set; }
+
+        /// <summary>
         /// Gets a value indicating whether the entry stands for a plugin that ships with the
         /// application rather than for an installed package.
         /// </summary>

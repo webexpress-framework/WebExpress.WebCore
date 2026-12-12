@@ -177,6 +177,7 @@ namespace WebExpress.WebCore.WebPackage
                 var packagesFromFile = LoadPackage(Path.Combine(_httpServerContext?.PackagePath, package.File));
 
                 package.Metadata = packagesFromFile?.Metadata;
+                DropStaleIcon(package);
 
                 _httpServerContext?.Log?.Debug
                 (
@@ -313,6 +314,13 @@ namespace WebExpress.WebCore.WebPackage
                 var fromFile = LoadPackage(Path.Combine(packagePath, existing.File));
                 if (!HasPackageChanged(existing, fromFile))
                 {
+                    // a stopped package shows the icon of its file, which may have been
+                    // replaced under the same name and version
+                    if (existing.State != PackageCatalogItemState.Active && DropStaleIcon(existing))
+                    {
+                        changed = true;
+                    }
+
                     continue;
                 }
 
@@ -329,6 +337,8 @@ namespace WebExpress.WebCore.WebPackage
 
                 existing.Id = fromFile.Id;
                 existing.Metadata = fromFile.Metadata;
+                existing.PluginIconDataUri = null;
+                existing.PluginIconStamp = null;
                 existing.Faulted = false;
                 existing.ProblemText = null;
                 changed = true;
@@ -564,6 +574,7 @@ namespace WebExpress.WebCore.WebPackage
                 SystemPlugin = plugin.Assembly?.GetCustomAttribute<SystemPluginAttribute>() is not null,
                 Assembly = plugin.Assembly,
                 Plugins = [plugin],
+                PluginIconDataUri = PackageIcon.FromPlugin(plugin),
                 Metadata = new PackageItem()
                 {
                     FileName = string.Empty,
@@ -1056,6 +1067,8 @@ namespace WebExpress.WebCore.WebPackage
 
             var previousFile = existing.File;
             var previousMetadata = existing.Metadata;
+            var previousPluginIcon = existing.PluginIconDataUri;
+            var previousPluginIconStamp = existing.PluginIconStamp;
             var previousState = existing.State;
             var oldFile = Path.Combine(packagePath, previousFile);
             var targetFile = Path.Combine(packagePath, package.File);
@@ -1081,6 +1094,8 @@ namespace WebExpress.WebCore.WebPackage
 
                 existing.File = package.File;
                 existing.Metadata = package.Metadata;
+                existing.PluginIconDataUri = null;
+                existing.PluginIconStamp = null;
                 existing.Faulted = false;
                 existing.ProblemText = null;
                 existing.State = activate ? PackageCatalogItemState.Available : PackageCatalogItemState.Disable;
@@ -1100,6 +1115,8 @@ namespace WebExpress.WebCore.WebPackage
 
                     existing.File = previousFile;
                     existing.Metadata = previousMetadata;
+                    existing.PluginIconDataUri = previousPluginIcon;
+                    existing.PluginIconStamp = previousPluginIconStamp;
                     existing.Faulted = false;
                     existing.ProblemText = null;
                     existing.State = previousState == PackageCatalogItemState.Disable
@@ -1585,6 +1602,55 @@ namespace WebExpress.WebCore.WebPackage
         }
 
         /// <summary>
+        /// Returns the stamp of the file a package was installed from: its last write time and
+        /// length, which change when the file is replaced even under the same name and version.
+        /// </summary>
+        /// <param name="package">The package.</param>
+        /// <returns>The stamp, or null for a package without a file of its own.</returns>
+        private string StampOf(PackageCatalogItem package)
+        {
+            var packagePath = _httpServerContext?.PackagePath;
+
+            if (string.IsNullOrEmpty(package?.File) || string.IsNullOrEmpty(packagePath))
+            {
+                return null;
+            }
+
+            var file = new FileInfo(Path.Combine(packagePath, package.File));
+
+            return file.Exists
+                ? $"{file.LastWriteTimeUtc.Ticks:x}-{file.Length:x}"
+                : null;
+        }
+
+        /// <summary>
+        /// Drops the icon a stopped package keeps in the catalog when it was read from another
+        /// file than the one now installed, so the page falls back to the icon of the package's
+        /// manifest instead of showing an earlier version's until the next activation.
+        /// </summary>
+        /// <param name="package">The package.</param>
+        /// <returns>True when the icon was dropped.</returns>
+        private bool DropStaleIcon(PackageCatalogItem package)
+        {
+            if (package is null || package.BuiltIn || package.PluginIconDataUri is null)
+            {
+                return false;
+            }
+
+            var stamp = StampOf(package);
+
+            if (stamp is not null && stamp == package.PluginIconStamp)
+            {
+                return false;
+            }
+
+            package.PluginIconDataUri = null;
+            package.PluginIconStamp = null;
+
+            return true;
+        }
+
+        /// <summary>
         /// Starts a package: extracts, registers and boots it.
         /// </summary>
         /// <remarks>
@@ -1602,6 +1668,8 @@ namespace WebExpress.WebCore.WebPackage
                 ExtractPackage(package);
                 RegisterPackage(package);
                 BootPackage(package);
+                package.PluginIconDataUri = PackageIcon.FromPlugin(package.Plugins.FirstOrDefault());
+                package.PluginIconStamp = package.PluginIconDataUri is null ? null : StampOf(package);
 
                 package.State = PackageCatalogItemState.Active;
                 package.Faulted = false;
@@ -2216,7 +2284,8 @@ namespace WebExpress.WebCore.WebPackage
                 return true;
             }
 
-            if (!string.Equals(existing.Metadata.Version, fromFile.Metadata.Version, StringComparison.OrdinalIgnoreCase))
+            if (!string.Equals(existing.Metadata.Version, fromFile.Metadata.Version, StringComparison.OrdinalIgnoreCase)
+                || !string.Equals(existing.Metadata.IconDataUri, fromFile.Metadata.IconDataUri, StringComparison.Ordinal))
             {
                 return true;
             }
@@ -2493,6 +2562,7 @@ namespace WebExpress.WebCore.WebPackage
                     Authors = spec.Authors,
                     License = spec.License,
                     Icon = spec.Icon,
+                    IconDataUri = PackageIcon.FromArchive(zip, spec.Icon),
                     Readme = spec.Readme,
                     Description = spec.Description,
                     Tags = spec.Tags,
