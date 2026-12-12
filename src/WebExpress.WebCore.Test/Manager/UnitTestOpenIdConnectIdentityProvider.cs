@@ -35,7 +35,7 @@ namespace WebExpress.WebCore.Test.Manager
             using var client = new HttpClient(backchannel);
             using var provider = new PluginIdentityProvider(Settings(fixture), client);
             fixture.Hub.IdentityProviderManager.Register(provider, fixture.Application);
-            using var endpoint = new AuthenticationEndpoint(fixture.Hub, fixture.Server);
+            var endpoint = new AuthenticationEndpoint(fixture.Hub, fixture.Server);
             var start = "/api/auth/authorize?provider=external&rememberMe=" + rememberMe.ToString().ToLowerInvariant() + (browser
                 ? "&returnUrl=" + Uri.EscapeDataString("/workspace?view=mine#items") + "&failureUrl=%2Flogin" : "");
             var redirect = await endpoint.HandleAsync(fixture.Request(path: start));
@@ -83,7 +83,7 @@ namespace WebExpress.WebCore.Test.Manager
             using var client = new HttpClient(backchannel);
             using var provider = new PluginIdentityProvider(Settings(fixture), client);
             fixture.Hub.IdentityProviderManager.Register(provider, fixture.Application);
-            using var endpoint = new AuthenticationEndpoint(fixture.Hub, fixture.Server);
+            var endpoint = new AuthenticationEndpoint(fixture.Hub, fixture.Server);
             var redirect = await endpoint.HandleAsync(fixture.Request(path:
                 "/api/auth/authorize?provider=external&returnUrl=%2Fworkspace&failureUrl=%2Flogin%3Flang%3Dde%23form"));
             var parameters = QueryHelpers.ParseQuery(new Uri(redirect.Header.Location).Query);
@@ -121,7 +121,7 @@ namespace WebExpress.WebCore.Test.Manager
         {
             // arrange
             using var fixture = new AuthenticationFixture();
-            using var endpoint = new AuthenticationEndpoint(fixture.Hub, fixture.Server);
+            var endpoint = new AuthenticationEndpoint(fixture.Hub, fixture.Server);
 
             // act
             var response = await endpoint.HandleAsync(fixture.Request(path:
@@ -146,7 +146,7 @@ namespace WebExpress.WebCore.Test.Manager
             using var client = new HttpClient(new Backchannel());
             using var provider = new PluginIdentityProvider(Settings(fixture), client);
             fixture.Hub.IdentityProviderManager.Register(provider, fixture.Application);
-            using var endpoint = new AuthenticationEndpoint(fixture.Hub, fixture.Server);
+            var endpoint = new AuthenticationEndpoint(fixture.Hub, fixture.Server);
 
             // act
             var response = await endpoint.HandleAsync(fixture.Request(path:

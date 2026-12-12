@@ -88,5 +88,20 @@ namespace WebExpress.WebCore.WebSetting
         /// endpoints are not yet marked with <c>PublicAccessPolicy</c> or <c>IPublicEndpoint</c>.
         /// </summary>
         public bool? PublicByDefault { get; set; }
+
+        /// <summary>
+        /// Asks for the password again before a setting page opens, even of a signed-in caller.
+        /// On by default, because the settings change the application for everybody. Off
+        /// leaves the setting pages to their policies alone, for an installation whose
+        /// identities have no password to confirm with and no other verifier.
+        /// </summary>
+        public bool? ElevateSettings { get; set; }
+
+        /// <summary>
+        /// The pause, in seconds, after which the confirmation of the setting pages ends; every
+        /// setting page opened extends it. Fifteen minutes when not set, at most an hour: a
+        /// longer pause turns the confirmation back into the standing right it narrows.
+        /// </summary>
+        public int? ElevateSettingsLifetime { get; set; }
     }
 }

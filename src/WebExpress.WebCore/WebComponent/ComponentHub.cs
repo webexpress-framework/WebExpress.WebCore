@@ -8,6 +8,7 @@ using WebExpress.WebCore.WebAsset;
 using WebExpress.WebCore.WebCertificate;
 using WebExpress.WebCore.WebCluster;
 using WebExpress.WebCore.WebComponent.Model;
+using WebExpress.WebCore.WebElevation;
 using WebExpress.WebCore.WebEmail;
 using WebExpress.WebCore.WebEndpoint;
 using WebExpress.WebCore.WebEvent;
@@ -64,6 +65,7 @@ namespace WebExpress.WebCore.WebComponent
         private readonly IdentityManager _identityManager;
         private readonly IdentityProviderManager _identityProviderManager;
         private readonly IdentityTokenStoreManager _identityTokenStoreManager;
+        private readonly ElevationManager _elevationManager;
         private readonly SocketManager _socketManager;
         private readonly ThemeManager _themeManager;
         private readonly HealthManager _healthManager;
@@ -113,6 +115,7 @@ namespace WebExpress.WebCore.WebComponent
                 _identityManager,
                 _identityProviderManager,
                 _identityTokenStoreManager,
+                _elevationManager,
                 _sessionManager,
                 _taskManager,
                 _socketManager,
@@ -246,6 +249,11 @@ namespace WebExpress.WebCore.WebComponent
         public IIdentityTokenStoreManager IdentityTokenStoreManager => _identityTokenStoreManager;
 
         /// <summary>
+        /// Gets the manager that asks the caller to confirm privileged actions right before they run.
+        /// </summary>
+        public IElevationManager ElevationManager => _elevationManager;
+
+        /// <summary>
         /// Gets the session manager.
         /// </summary>
         /// <returns>The instance of the session manager.</returns>
@@ -341,6 +349,8 @@ namespace WebExpress.WebCore.WebComponent
                 ?? throw new InvalidOperationException("Failed to create IdentityTokenStoreManager.");
             _identityManager = CreateInstance(typeof(IdentityManager)) as IdentityManager
                 ?? throw new InvalidOperationException("Failed to create IdentityManager.");
+            _elevationManager = CreateInstance(typeof(ElevationManager)) as ElevationManager
+                ?? throw new InvalidOperationException("Failed to create ElevationManager.");
             _socketManager = CreateInstance(typeof(SocketManager)) as SocketManager
                 ?? throw new InvalidOperationException("Failed to create SocketManager.");
             _themeManager = CreateInstance(typeof(ThemeManager)) as ThemeManager

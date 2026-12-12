@@ -36,9 +36,11 @@ namespace WebExpress.WebCore.Test.Fixture
         /// </summary>
         /// <param name="requireHttps">Whether the test retains the production transport requirement.</param>
         /// <param name="withTokenStorePath">Whether the deployment configures a location for the default file store.</param>
-        internal AuthenticationFixture(bool requireHttps = true, bool withTokenStorePath = true)
+        /// <param name="accessTokenLifetime">How long a sign-in lasts without a refresh, for tests that span hours.</param>
+        internal AuthenticationFixture(bool requireHttps = true, bool withTokenStorePath = true, TimeSpan? accessTokenLifetime = null)
         {
             Settings.RequireHttps = requireHttps;
+            if (accessTokenLifetime is { } lifetime) { Settings.AccessTokenLifetime = lifetime; Settings.RefreshTokenLifetime = lifetime * 2; }
             if (!withTokenStorePath) { Settings.TokenStorePath = null; }
             var configuration = Configuration();
             Server = UnitTestFixture.CreateHttpServerContextMock(configuration: configuration);
@@ -77,6 +79,8 @@ namespace WebExpress.WebCore.Test.Fixture
                 ["WebExpress:Authentication:Audience"] = Settings.Audience,
                 ["WebExpress:Authentication:SigningKey"] = Settings.SigningKey,
                 ["WebExpress:Authentication:RequireHttps"] = Settings.RequireHttps.ToString(),
+                ["WebExpress:Authentication:AccessTokenLifetime"] = Settings.AccessTokenLifetime.ToString("c"),
+                ["WebExpress:Authentication:RefreshTokenLifetime"] = Settings.RefreshTokenLifetime.ToString("c"),
                 ["WebExpress:Authentication:TokenStorePath"] = Settings.TokenStorePath
             }).Build();
         }

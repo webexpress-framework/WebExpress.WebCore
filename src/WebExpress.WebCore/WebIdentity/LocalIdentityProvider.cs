@@ -61,5 +61,16 @@ namespace WebExpress.WebCore.WebIdentity
         /// <param name="identity">The verified identity whose authorization snapshot is being processed.</param>
         /// <returns>The provider response, or null when the application should choose the denied-access presentation.</returns>
         public virtual IResponse CreateForbiddenResponse(IRequest request, IPageContext initiator, IIdentity identity) => null;
+
+        /// <summary>
+        /// Lets the application show its own page asking the caller to confirm a privileged
+        /// action before the page they navigated to opens.
+        /// </summary>
+        /// <param name="request">The request that requires the confirmation.</param>
+        /// <param name="initiator">The page the caller navigated to.</param>
+        /// <param name="identity">The signed-in identity that is asked.</param>
+        /// <param name="demand">The action, and the resource it concerns, that has to be confirmed.</param>
+        /// <returns>The prompt page, or null when the application should choose the presentation.</returns>
+        public virtual IResponse CreateElevationPrompt(IRequest request, IPageContext initiator, IIdentity identity, WebElevation.ElevationDemand demand) => null;
     }
 }

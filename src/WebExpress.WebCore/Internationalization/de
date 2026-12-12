@@ -241,6 +241,17 @@ identitymanager.policy.authenticatedaccess.name=Authentifizierter Zugang
 identitymanager.policy.authenticatedaccess.description=Policy für den allgemeinen Zugriff durch authentifizierte Benutzer.
 identitymanager.policy.systemaccess.name=Systemzugang
 identitymanager.policy.systemaccess.description=Policy für Operationen auf Systemebene wie Installation, Aktualisierung und Wartung der Anwendung.
+elevation.initialization=Der Elevation-Manager wurde initialisiert.
+elevation.registeraction=Die privilegierte Aktion '{0}' wurde in der Anwendung '{1}' registriert.
+elevation.unregisteredaction=Die privilegierte Aktion '{0}' ist in der Anwendung '{1}' nicht registriert (sie muss public und sealed sein); sie wird aus ihren Attributen beschrieben.
+elevation.verifierfailed=Der Elevation-Verifier '{0}' konnte nicht erstellt werden; die Anwendung '{1}' bietet seine Methode nicht an.
+elevation.audit=Elevation {0}: Identität {1}, Aktion {2}, Methode {3}, Anwendung {4}.
+elevation.page=Diese Seite führt eine privilegierte Aktion aus, die zuerst bestätigt werden muss. Öffnen Sie sie aus der Anwendung heraus, die nach der Bestätigung fragt.
+elevation.method.consent=Bestätigen
+elevation.method.password=Kennwort
+elevation.field.password=Kennwort
+elevation.settings.name=Einstellungen verwalten
+elevation.settings.description=Die Einstellungen ändern die Anwendung für alle. Bestätigen Sie mit Ihrem Kennwort, dass Sie selbst sie ändern.
 
 includemanager.initialization=Der Includemanager wurde initialisiert.
 includemanager.addinclude=Die Client-Ressource '{0}' wurde in der Anwendung '{1}' registiert.

@@ -3,10 +3,11 @@ using Microsoft.Extensions.Configuration;
 using System.Linq;
 using System.Net.Http;
 using System.Text.Json;
-using System.Threading.RateLimiting;
 using System.Threading.Tasks;
 using System;
+using System.Collections.Generic;
 using WebExpress.WebCore.WebComponent;
+using WebExpress.WebCore.WebElevation;
 using WebExpress.WebCore.WebMessage;
 using WebExpress.WebCore.WebUri;
 
@@ -16,16 +17,27 @@ namespace WebExpress.WebCore.WebIdentity
     /// Provides one credential interface for local and external identities before normal application routing.
     /// Unsafe browser operations require a same-origin custom header and never accept credentials in URLs.
     /// </summary>
-    public sealed class AuthenticationEndpoint : IDisposable
+    public sealed class AuthenticationEndpoint
     {
+        /// <summary>
+        /// The address at which the caller confirms a privileged action (POST) or gives up every
+        /// confirmation (DELETE).
+        /// </summary>
+        public const string ElevationPath = "/api/auth/elevate";
+
         private readonly IComponentHub _hub;
         private readonly IHttpServerContext _server;
         private readonly ForwardedClientResolver _clientResolver;
-        private readonly PartitionedRateLimiter<string> _loginLimiter = PartitionedRateLimiter.Create<string, string>(
-            key => RateLimitPartition.GetFixedWindowLimiter(key, _ => new FixedWindowRateLimiterOptions
-            {
-                PermitLimit = 10, Window = TimeSpan.FromMinutes(1), AutoReplenishment = true, QueueLimit = 0
-            }));
+
+        /// <summary>
+        /// How many sign-in attempts one client may make within <see cref="LoginWindow"/>.
+        /// </summary>
+        internal const int MaximumLogins = 10;
+
+        /// <summary>
+        /// The window sign-in attempts are counted in.
+        /// </summary>
+        internal static readonly TimeSpan LoginWindow = TimeSpan.FromMinutes(1);
 
         /// <summary>
         /// Connects endpoint handling to the same manager used by application login forms.
@@ -77,7 +89,7 @@ namespace WebExpress.WebCore.WebIdentity
             var manager = (IdentityManager)_hub.IdentityManager;
             if (manager.RequiresHttps && request.Scheme != UriScheme.Https) { return Error(new ResponseBadRequest(), "https_required"); }
             var expectedMethod = path is "/api/auth/authorize" or "/api/auth/callback" ? RequestMethod.GET : RequestMethod.POST;
-            var isDelete = request.Method == RequestMethod.DELETE && path is IdentityManager.RefreshPath or "/api/auth/pat";
+            var isDelete = request.Method == RequestMethod.DELETE && path is IdentityManager.RefreshPath or "/api/auth/pat" or ElevationPath;
             if (request.Method != expectedMethod && !isDelete)
             {
                 var method = Error(new ResponseMethodNotAllowed(), "method_not_allowed");
@@ -101,9 +113,17 @@ namespace WebExpress.WebCore.WebIdentity
                 switch (path)
                 {
                     case "/api/auth/login":
-                        using (var lease = _loginLimiter.AttemptAcquire(_clientResolver.Resolve(request)?.ToString() ?? "unknown"))
+                        // counted in the store every instance shares: a client spreading its guesses
+                        // over the instances of a cluster gets no more of them than from one
+                        if (IdentityTokenStoreThrottle.Reserve(_hub.IdentityTokenStoreManager.GetStore(application),
+                            "login:" + (_clientResolver.Resolve(request)?.ToString() ?? "unknown"), MaximumLogins, MaximumLogins,
+                            LoginWindow, manager.Clock.GetUtcNow()) is null)
                         {
-                            if (!lease.IsAcquired) { manager.Metrics?.Logins.Increment("throttled"); return Error(new ResponseTooManyRequests(), "try_again_later"); }
+                            manager.Metrics?.Logins.Increment("throttled");
+                            return Error(new ResponseTooManyRequests(), "try_again_later");
+                        }
+
+                        {
                             using var body = ReadBody(request);
                             var username = body.RootElement.GetProperty("username").GetString();
                             var password = body.RootElement.GetProperty("password").GetString();
@@ -140,6 +160,8 @@ namespace WebExpress.WebCore.WebIdentity
                             var personal = manager.CreatePersonalAccessToken(owner, application, TimeSpan.FromSeconds(lifetime), permissions);
                             return Json(new ResponseCreated(), new { token = personal });
                         }
+                    case ElevationPath:
+                        return Elevate(request, manager, isDelete);
                     default:
                         return Error(new ResponseNotFound(), "unknown_authentication_endpoint");
                 }
@@ -153,6 +175,60 @@ namespace WebExpress.WebCore.WebIdentity
             {
                 return Error(new ResponseServiceUnavailable(), "identity_provider_unavailable");
             }
+        }
+
+        /// <summary>
+        /// Confirms a privileged action with the proof the caller gave, or ends every confirmation.
+        /// Only a browser sign-in confirms anything; a bearer credential is refused outright.
+        /// </summary>
+        /// <param name="request">The request scoped to a known application.</param>
+        /// <param name="manager">The identity manager that knows the caller's sign-in.</param>
+        /// <param name="drop">Whether every confirmation is given up instead.</param>
+        /// <returns>The outcome as a stable JSON contract.</returns>
+        private IResponse Elevate(IRequest request, IdentityManager manager, bool drop)
+        {
+            var caller = manager.GetCurrentIdentity(request);
+
+            if (caller is null || request.Header.Authorization is not null)
+            {
+                return Unauthorized();
+            }
+
+            if (drop)
+            {
+                _hub.ElevationManager.Drop(request);
+
+                return new ResponseNoContent();
+            }
+
+            using var body = ReadBody(request);
+            var challenge = body.RootElement.GetProperty("challenge").GetString();
+            var method = body.RootElement.GetProperty("method").GetString();
+            var proof = new Dictionary<string, string>(StringComparer.Ordinal);
+
+            if (body.RootElement.TryGetProperty("proof", out var values))
+            {
+                // a proof is a flat set of strings; anything else is a malformed request, never a
+                // value a verifier has to make sense of
+                foreach (var value in values.EnumerateObject())
+                {
+                    proof[value.Name] = value.Value.ValueKind == JsonValueKind.String
+                        ? value.Value.GetString()
+                        : throw new ArgumentException("A proof value must be a string.");
+                }
+            }
+
+            // wrong proofs are counted by the manager, in the store every instance shares
+            var result = _hub.ElevationManager.Elevate(request, challenge, method, proof, out var expiresAt);
+
+            return result switch
+            {
+                ElevationResult.Throttled => Error(new ResponseTooManyRequests(), "try_again_later"),
+                ElevationResult.Granted => Json(new ResponseOK(), new { elevated = true, expiresAt }),
+                ElevationResult.Failed => Error(new ResponseForbidden(), "elevation_failed"),
+                ElevationResult.Unavailable => Error(new ResponseForbidden(), "elevation_unavailable"),
+                _ => Error(new ResponseForbidden(), "elevation_rejected")
+            };
         }
 
         /// <summary>
@@ -322,10 +398,5 @@ namespace WebExpress.WebCore.WebIdentity
             response.Content = JsonSerializer.Serialize(body);
             return response;
         }
-
-        /// <summary>
-        /// Releases limiter timers when the hosting server shuts down.
-        /// </summary>
-        public void Dispose() => _loginLimiter.Dispose();
     }
 }

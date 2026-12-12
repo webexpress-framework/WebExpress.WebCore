@@ -40,8 +40,9 @@ namespace WebExpress.WebCore.Test.Fixture
         /// <param name="configuration">The configuration. Defaults to an empty one.</param>
         /// <param name="externalUri">The optional public base URI.</param>
         /// <param name="log">The log, for a test that inspects what was logged. Defaults to one that writes nothing.</param>
+        /// <param name="host">The server, for a component that reads the server's settings. Defaults to none.</param>
         /// <returns>The server context.</returns>
-        public static IHttpServerContext CreateHttpServerContextMock(string settingsPath = null, IConfigurationRoot configuration = null, string externalUri = null, Log log = null)
+        public static IHttpServerContext CreateHttpServerContextMock(string settingsPath = null, IConfigurationRoot configuration = null, string externalUri = null, Log log = null, IHost host = null)
         {
             return new HttpServerContext
             (
@@ -54,7 +55,7 @@ namespace WebExpress.WebCore.Test.Fixture
                 configuration ?? new ConfigurationBuilder().Build(),
                 CultureInfo.GetCultureInfo("en"),
                 log ?? new Log() { LogMode = LogMode.Off },
-                null,
+                host,
                 externalUri: externalUri
             );
         }
