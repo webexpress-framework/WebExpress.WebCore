@@ -81,7 +81,7 @@ The WebUI transport does all of this for every control: it shows the prompt buil
 - Without a configured `WebExpress:Authentication` section and token store nothing can be confirmed, and privileged actions are refused.
 
 ### Settings pages
-Every setting page asks for `ManageSettingsAction` (`Credential`): even a signed-in user enters the password again before the settings open, and the confirmation covers every setting page of the application until it is given up or the user pauses for 15 minutes. A WebApp setting page shows a notice that it works with elevated rights and a button that gives them up. A setting page that declares an `[Elevation<T>]` of its own keeps it instead. The requirement can be switched off for all setting pages, or the pause set in seconds (at most an hour); the security settings page shows the values in force:
+Every setting page asks for `ManageSettingsAction` (`Credential`): even a signed-in user enters the password again before the settings open, and the confirmation covers every setting page of the application until it is given up or the user pauses for 15 minutes. While the confirmation holds, every WebApp page - not only the setting pages - shows a notice that the user works with elevated rights and a button that gives them up; rights nobody sees are rights nobody gives back. Showing the notice does not extend the confirmation. A setting page that declares an `[Elevation<T>]` of its own keeps it instead. The requirement can be switched off for all setting pages, or the pause set in seconds (at most an hour); the security settings page shows the values in force:
 
 ```json
 { "WebExpress": { "Security": { "ElevateSettings": true, "ElevateSettingsLifetime": 1800 } } }
