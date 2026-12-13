@@ -165,20 +165,27 @@ namespace WebExpress.WebCore.Test.Server
         }
 
         /// <summary>
-        /// Verifies that a socket's policies guard its upgrade like they guard a page: an anonymous
-        /// client must not open a connection the endpoint restricts to holders of a policy.
+        /// Verifies that the upgrade evaluates the browser credential against the routed application
+        /// before deciding whether the caller holds the socket policy.
         /// </summary>
-        /// <returns>A task that completes after the refused handshake has been verified.</returns>
-        [Fact]
-        public async Task ConnectAsync_ProtectedSocketWithoutIdentity_IsRefused()
+        /// <param name="authenticated">Whether the browser supplies a valid access cookie.</param>
+        /// <param name="granted">Whether the account holds the required policy.</param>
+        /// <param name="status">The expected handshake status.</param>
+        /// <returns>A task that completes after the handshake has been verified.</returns>
+        [Theory]
+        [InlineData(false, false, HttpStatusCode.Unauthorized)]
+        [InlineData(true, false, HttpStatusCode.Forbidden)]
+        [InlineData(true, true, HttpStatusCode.SwitchingProtocols)]
+        public async Task ConnectAsync_ProtectedSocketRequiresPolicy(bool authenticated, bool granted, HttpStatusCode status)
         {
             // arrange
             var previousHub = WebEx.ComponentHub;
-            var server = new HttpServer(UnitTestFixture.CreateHttpServerContextMock())
+            using var fixture = new AuthenticationFixture(requireHttps: false);
+            var server = new HttpServer(fixture.Server)
             {
                 Settings = new HttpServerSettings { Endpoints = [new() { Uri = "http://127.0.0.1:0/" }] }
             };
-            var componentHub = UnitTestFixture.CreateAndRegisterComponentHubMock(server.HttpServerContext);
+            var componentHub = fixture.Hub;
             using var client = new ClientWebSocket();
             using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(10));
 
@@ -194,18 +201,33 @@ namespace WebExpress.WebCore.Test.Server
                 var address = kestrel.Features.Get<IServerAddressesFeature>().Addresses.Single();
                 var target = new UriBuilder(address) { Scheme = "ws", Path = socket.Route.ToString() }.Uri;
                 client.Options.CollectHttpResponseDetails = true;
+                if (authenticated)
+                {
+                    var identity = new WebIdentity.Identity(Guid.NewGuid(), "socket-user",
+                        policyNames: granted ? [typeof(TestIdentityPolicyA).FullName] : []);
+                    var pair = fixture.Manager.Login(identity, fixture.Request(https: false));
+                    client.Options.SetRequestHeader("Cookie", $"{WebIdentity.IdentityManager.DevelopmentAccessCookieName}={pair.AccessToken}");
+                }
 
                 // act
-                await Assert.ThrowsAsync<WebSocketException>(() => client.ConnectAsync(target, timeout.Token));
+                var error = await Record.ExceptionAsync(() => client.ConnectAsync(target, timeout.Token));
 
                 // validation
-                Assert.Equal(HttpStatusCode.Unauthorized, client.HttpStatusCode);
+                Assert.Equal(status, client.HttpStatusCode);
+                if (status == HttpStatusCode.SwitchingProtocols)
+                {
+                    Assert.Null(error);
+                    await client.CloseOutputAsync(WebSocketCloseStatus.NormalClosure, "test complete", timeout.Token);
+                }
+                else
+                {
+                    Assert.IsType<WebSocketException>(error);
+                }
             }
             finally
             {
                 client.Abort();
                 server.Stop();
-                componentHub.IdentityProviderManager.Dispose();
                 UnitTestFixture.BindComponentHub(previousHub);
             }
         }

@@ -1539,7 +1539,8 @@ namespace WebExpress.WebCore
 
             var applicationContext = searchResult.EndpointContext.ApplicationContext;
 
-            if (httpContext.Request is Request request)
+            // application context for cookie validation on both http requests and websocket upgrades
+            if (httpContext.Request is RequestBase request)
             {
                 request.ApplicationContext = applicationContext;
                 request.EndpointContext = searchResult.EndpointContext;
