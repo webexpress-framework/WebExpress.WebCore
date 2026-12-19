@@ -325,6 +325,19 @@ namespace WebExpress.WebCore.WebElevation
         }
 
         /// <summary>
+        /// Tells whether the caller holds any confirmation of the action, whatever its resource.
+        /// </summary>
+        /// <param name="request">The request.</param>
+        /// <param name="action">The action type.</param>
+        /// <returns>True when at least one confirmation of the action is in force.</returns>
+        public bool HoldsElevation(IRequest request, Type action)
+        {
+            ArgumentNullException.ThrowIfNull(request);
+
+            return EntriesInForce(request, GetAction(request.ApplicationContext, action)).Any();
+        }
+
+        /// <summary>
         /// Requires the caller to have confirmed the action and spends a single-use confirmation.
         /// </summary>
         /// <typeparam name="TAction">The action type.</typeparam>
@@ -702,19 +715,31 @@ namespace WebExpress.WebCore.WebElevation
         /// <returns>The confirmation, or null when none is in force.</returns>
         private Entry FindEntry(IRequest request, IPrivilegedActionContext action, string subject)
         {
+            var key = SubjectKey(subject);
+
+            return EntriesInForce(request, action).FirstOrDefault(x => x.Subject == key);
+        }
+
+        /// <summary>
+        /// Lists the confirmations in force for an action, for every resource, without spending them.
+        /// </summary>
+        /// <param name="request">The request.</param>
+        /// <param name="action">The action.</param>
+        /// <returns>The confirmations, lazily checked against the token store.</returns>
+        private IEnumerable<Entry> EntriesInForce(IRequest request, IPrivilegedActionContext action)
+        {
             var store = TokenStore(request.ApplicationContext);
 
             if (store is null)
             {
-                return null;
+                return [];
             }
 
             var state = Load(request);
             var now = Clock.GetUtcNow();
-            var key = SubjectKey(subject);
             var grant = IdentityManager?.GetCurrentGrant(request);
 
-            return state.Entries.FirstOrDefault(x => x.Action == action.Action.FullName && x.Subject == key &&
+            return state.Entries.Where(x => x.Action == action.Action.FullName &&
                 x.ExpiresAt > now && !store.IsRevoked("elevation:" + x.Id) &&
                 !store.IsRevoked(DropMarker(grant, x.Generation + 1)));
         }

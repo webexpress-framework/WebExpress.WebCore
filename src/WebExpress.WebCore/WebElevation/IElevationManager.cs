@@ -76,6 +76,16 @@ namespace WebExpress.WebCore.WebElevation
         /// <returns>True when a confirmation is in force.</returns>
         bool IsElevated(IRequest request, Type action, string subject = null);
 
+        /// <summary>
+        /// Tells whether the caller of a request holds any confirmation of the action, for the
+        /// action as a whole or for one of its resources - for a notice that tells the caller of
+        /// the confirmations held and offers to give them up. It allows nothing: a confirmation
+        /// for one resource still covers no other, which <see cref="IsElevated"/> answers.
+        /// </summary>
+        /// <param name="request">The request.</param>
+        /// <param name="action">The action type.</param>
+        /// <returns>True when at least one confirmation of the action is in force.</returns>
+        bool HoldsElevation(IRequest request, Type action);
 
         /// <summary>
         /// Requires the caller to have confirmed the action before the code that follows runs,

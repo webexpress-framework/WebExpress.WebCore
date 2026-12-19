@@ -63,7 +63,10 @@ Code that learns the affected resource only from the request binds the confirmat
 ```csharp
 elevationManager.Demand<DeleteUserAction>(request, subject: "user:" + id);   // throws ElevationRequiredException
 var allowed = elevationManager.IsElevated(request, typeof(DeleteUserAction), "user:" + id);   // asks without spending
+var held = elevationManager.HoldsElevation(request, typeof(DeleteUserAction));               // any resource, allows nothing
 ```
+
+`HoldsElevation` serves a notice that tells the caller of the confirmations held and offers to give them up; the WebApp shows its elevation notice with it, so a confirmation bound to a resource is visible too.
 
 ### The round trip
 1. The unconfirmed request is answered `403` with `{"error":"elevation_required","elevation":{...}}` and the header `X-WebExpress-Elevation: required`. The body carries a challenge the server signed for the caller's sign-in, the action and the subject, the translated name and description, the account that confirms, whether the confirmation holds for one execution only (`singleUse`), and the one `method` the caller confirms with, together with the inputs it asks for.

@@ -222,6 +222,31 @@ namespace WebExpress.WebCore.Test.Manager
         }
 
         /// <summary>
+        /// A confirmation bound to a resource is held, so a notice can tell of it and offer to
+        /// give it up, while it still allows the action for no other resource; a drop ends it.
+        /// </summary>
+        /// <returns>A task that completes after the held confirmation has been verified.</returns>
+        [Fact]
+        public async Task ConfirmationOfASubjectIsHeld()
+        {
+            // arrange
+            using var session = await Session.StartAsync();
+            Assert.False(session.Manager.HoldsElevation(session.Request(), typeof(TestPrivilegedActionA)), "nothing confirmed yet");
+            var challenge = session.Challenge(typeof(TestPrivilegedActionA), "record-42");
+            var response = await session.ElevateAsync(challenge.Token, PasswordElevationVerifier.MethodId, "correct");
+            session.Elevation = response.Header.Cookies[session.ElevationCookie].Value;
+
+            // act & validation
+            Assert.True(session.Manager.HoldsElevation(session.Request(), typeof(TestPrivilegedActionA)));
+            Assert.False(session.Manager.HoldsElevation(session.Request(), typeof(TestPrivilegedActionB)));
+            Assert.False(session.Manager.IsElevated(session.Request(), typeof(TestPrivilegedActionA)), "holding allows nothing more");
+
+            var drop = await session.Endpoint.HandleAsync(session.Fixture.Request(session.Headers(), "DELETE", AuthenticationEndpoint.ElevationPath));
+            Assert.Equal(204, drop.Status);
+            Assert.False(session.Manager.HoldsElevation(session.Request(), typeof(TestPrivilegedActionA)), "the drop ends it");
+        }
+
+        /// <summary>
         /// A challenge confirms once, and only for the sign-in it was issued to.
         /// </summary>
         /// <returns>A task that completes after the replay and the foreign use have been verified.</returns>
