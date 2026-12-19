@@ -159,6 +159,43 @@ namespace WebExpress.WebCore.Test.Html.Parser
         }
 
         /// <summary>
+        /// Inside svg and mathml a style, script or title holds markup and entities, not raw
+        /// text, and a CDATA section is text; html elements of the same name stay raw text.
+        /// </summary>
+        [Theory]
+        [InlineData("<svg><title>A <b>b</b></title></svg>", "<svg><title>A <b>b</b></title></svg>")]
+        [InlineData("<svg><style><![CDATA[.a > b{}]]></style></svg>", "<svg><style>.a &gt; b{}</style></svg>")]
+        [InlineData("<svg><script><![CDATA[if (a < b) x();]]></script></svg>", "<svg><script>if (a &lt; b) x();</script></svg>")]
+        [InlineData("<svg><style>.a &gt; b{}</style><rect></rect></svg>", "<svg><style>.a &gt; b{}</style><rect></rect></svg>")]
+        [InlineData("<svg><desc><![CDATA[x]]></desc></svg>", "<svg><desc>x</desc></svg>")]
+        [InlineData("<style>a > b { content: \"&amp;\" }</style>", "<style>a > b { content: \"&amp;\" }</style>")]
+        [InlineData("<svg></svg><style>a > b {}</style>", "<svg></svg><style>a > b {}</style>")]
+        [InlineData("<title>a <b></title>", "<title>a &lt;b&gt;</title>")]
+        public void ForeignContent_HasNoRawText(string html, string expected)
+        {
+            Assert.Equal(expected, RoundTrip(html));
+        }
+
+        /// <summary>
+        /// Html ignores the slash of a start tag that is not void and opens the element, so the
+        /// following content becomes its child; svg and mathml honour the slash.
+        /// </summary>
+        [Theory]
+        [InlineData("<div/>x", "<div>x</div>")]
+        [InlineData("<div/><p>a</p>", "<div><p>a</p></div>")]
+        [InlineData("<my-widget/>text", "<my-widget>text</my-widget>")]
+        [InlineData("<br/>a<img src=\"a\"/>", "<br>a<img src=\"a\">")]
+        [InlineData("<script/>alert(1)</script>", "<script>alert(1)</script>")]
+        [InlineData("<textarea/><b>x</b></textarea>", "<textarea>&lt;b&gt;x&lt;/b&gt;</textarea>")]
+        [InlineData("<svg><path d=\"M0\"/><g/></svg>", "<svg><path d=\"M0\"></path><g></g></svg>")]
+        [InlineData("<svg><source>x</source></svg>", "<svg><source>x</source></svg>")]
+        [InlineData("<math><mi/><mo>+</mo></math>", "<math><mi></mi><mo>+</mo></math>")]
+        public void SelfClosingSyntax_IsReadAsInBrowser(string html, string expected)
+        {
+            Assert.Equal(expected, RoundTrip(html));
+        }
+
+        /// <summary>
         /// A mixed-case svg attribute is found under either spelling.
         /// </summary>
         [Fact]

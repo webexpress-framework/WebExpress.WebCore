@@ -47,8 +47,8 @@ namespace WebExpress.WebCore.WebHtml.Parser
             }
 
             var tokenizer = new HtmlTokenizer(html);
-            var tokens = tokenizer.Tokenize();
-            return ParseTokens(tokens);
+            tokenizer.BeginParserDriven();
+            return ParseTokens(tokenizer);
         }
 
         /// <summary>
@@ -84,9 +84,11 @@ namespace WebExpress.WebCore.WebHtml.Parser
         /// opened inside it, as a browser does; an end tag without an open element of its name is
         /// ignored. A stray end tag used to stop the parse and drop the rest of the document.
         /// </remarks>
-        /// <param name="tokens">The token stream.</param>
+        /// <param name="tokenizer">The tokenizer, driven token by token: whether a start tag
+        /// opens raw text and whether a CDATA section is text depends on the namespace the
+        /// parser is in, which the tokenizer cannot know.</param>
         /// <returns>The top-level nodes.</returns>
-        private static List<IHtmlNode> ParseTokens(IReadOnlyList<HtmlToken> tokens)
+        private static List<IHtmlNode> ParseTokens(HtmlTokenizer tokenizer)
         {
             var roots = new List<IHtmlNode>();
             var open = new List<(HtmlElement Element, string TagName, Content Namespace, List<IHtmlNode> Children)>();
@@ -277,8 +279,12 @@ namespace WebExpress.WebCore.WebHtml.Parser
                 }
             }
 
-            foreach (var token in tokens)
+            while (true)
             {
+                tokenizer.AllowCData = open.Count > 0 && open[^1].Namespace != Content.Html;
+
+                var token = tokenizer.NextToken();
+
                 switch (token.Type)
                 {
                     case HtmlTokenType.EndOfFile:
@@ -299,10 +305,15 @@ namespace WebExpress.WebCore.WebHtml.Parser
                             // the content of script, style and the other raw text elements is
                             // no html and must neither be decoded nor encoded; everything else is
                             // stored decoded, since HtmlText encodes what it writes
-                            Target().Add(open.Count > 0 && IsRawText(open[^1].TagName)
+                            Target().Add(open.Count > 0 && open[^1].Namespace == Content.Html && IsRawText(open[^1].TagName)
                                 ? new HtmlRaw(token.Value)
                                 : new HtmlText(WebUtility.HtmlDecode(token.Value)));
                         }
+                        break;
+
+                    case HtmlTokenType.CData:
+                        // the section is text as written; HtmlText encodes it when it is written
+                        Target().Add(new HtmlText(token.Value));
                         break;
 
                     case HtmlTokenType.SelfClosingTag or HtmlTokenType.StartTag or HtmlTokenType.EndTag
@@ -311,19 +322,32 @@ namespace WebExpress.WebCore.WebHtml.Parser
                         // stays with the enclosing element
                         break;
 
-                    case HtmlTokenType.SelfClosingTag:
-                        var selfClosing = Create(token, Start(token));
-                        Target().Add(selfClosing);
-                        break;
-
-                    case HtmlTokenType.StartTag:
+                    case HtmlTokenType.SelfClosingTag or HtmlTokenType.StartTag:
                         var content = Start(token);
                         var element = Create(token, content);
                         Target().Add(element);
 
-                        if (element.CloseTag && open.Count < MaxNestingDepth)
+                        // html ignores the slash of <div/> and opens the element, as only void
+                        // elements have no content; svg and mathml honour it
+                        var opens = content == Content.Html
+                            ? element.CloseTag && !HtmlTokenizer.IsVoidElement(token.TagName)
+                            : !token.HasSelfClosingFlag;
+
+                        if (!opens)
+                        {
+                            break;
+                        }
+
+                        if (open.Count < MaxNestingDepth)
                         {
                             open.Add((element, AdjustTagName(token.TagName, content), content, []));
+                        }
+
+                        // only the html elements hold raw text; inside svg a style or script
+                        // holds markup and entities like any other element
+                        if (content == Content.Html && HtmlTokenizer.IsRawTextElement(token.TagName))
+                        {
+                            tokenizer.EnterRawText(token.TagName);
                         }
                         break;
 
@@ -351,10 +375,6 @@ namespace WebExpress.WebCore.WebHtml.Parser
                         break;
                 }
             }
-
-            Close(open.Count);
-
-            return roots;
         }
 
         /// <summary>
@@ -385,7 +405,12 @@ namespace WebExpress.WebCore.WebHtml.Parser
         /// <returns>The element.</returns>
         private static HtmlElement Create(HtmlToken token, Content content)
         {
-            var element = HtmlElementFactory.Create(AdjustTagName(token.TagName, content));
+            // an svg or mathml element is no html element of the same name: an svg style or
+            // title holds markup, not the text the html classes render, so it stays generic
+            var foreign = content != Content.Html && token.TagName.ToLowerInvariant() is not ("svg" or "math");
+            var element = foreign
+                ? new HtmlElement(AdjustTagName(token.TagName, content))
+                : HtmlElementFactory.Create(token.TagName);
 
             element.Inline = true;
             element.ClearAttributes();
