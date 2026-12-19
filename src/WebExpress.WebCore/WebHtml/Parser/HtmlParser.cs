@@ -145,6 +145,43 @@ namespace WebExpress.WebCore.WebHtml.Parser
                 }
             }
 
+            // the namespace a start tag is read in: svg and math open their own, and the
+            // integration points of svg (foreignObject, desc, title) return to html
+            Content ContentOf(string tagName)
+            {
+                if (string.Equals(tagName, "svg", StringComparison.OrdinalIgnoreCase))
+                {
+                    return Content.Svg;
+                }
+
+                if (string.Equals(tagName, "math", StringComparison.OrdinalIgnoreCase))
+                {
+                    return Content.MathMl;
+                }
+
+                for (var i = open.Count - 1; i >= 0; i--)
+                {
+                    var name = open[i].TagName;
+
+                    if (SvgIntegrationPoints.Contains(name))
+                    {
+                        return Content.Html;
+                    }
+
+                    if (string.Equals(name, "svg", StringComparison.OrdinalIgnoreCase))
+                    {
+                        return Content.Svg;
+                    }
+
+                    if (string.Equals(name, "math", StringComparison.OrdinalIgnoreCase))
+                    {
+                        return Content.MathMl;
+                    }
+                }
+
+                return Content.Html;
+            }
+
             void CloseIfCurrent(HashSet<string> names)
             {
                 if (open.Count > 0 && names.Contains(open[^1].TagName))
@@ -232,18 +269,19 @@ namespace WebExpress.WebCore.WebHtml.Parser
 
                     case HtmlTokenType.SelfClosingTag:
                         CloseImplied(token.TagName);
-                        var selfClosing = Create(token);
+                        var selfClosing = Create(token, ContentOf(token.TagName));
                         Target().Add(selfClosing);
                         break;
 
                     case HtmlTokenType.StartTag:
                         CloseImplied(token.TagName);
-                        var element = Create(token);
+                        var content = ContentOf(token.TagName);
+                        var element = Create(token, content);
                         Target().Add(element);
 
                         if (element.CloseTag && open.Count < MaxNestingDepth)
                         {
-                            open.Add((element, token.TagName, []));
+                            open.Add((element, AdjustTagName(token.TagName, content), []));
                         }
                         break;
 
@@ -287,14 +325,15 @@ namespace WebExpress.WebCore.WebHtml.Parser
         /// defaults its constructor sets, such as the type of a script.
         /// </remarks>
         /// <param name="token">The start tag.</param>
+        /// <param name="content">The namespace the start tag is read in.</param>
         /// <returns>The element.</returns>
-        private static HtmlElement Create(HtmlToken token)
+        private static HtmlElement Create(HtmlToken token, Content content)
         {
-            var element = HtmlElementFactory.Create(token.TagName);
+            var element = HtmlElementFactory.Create(AdjustTagName(token.TagName, content));
 
             element.Inline = true;
             element.ClearAttributes();
-            ApplyAttributes(element, token.Attributes);
+            ApplyAttributes(element, token.Attributes, content);
 
             return element;
         }
@@ -310,7 +349,8 @@ namespace WebExpress.WebCore.WebHtml.Parser
         /// </remarks>
         /// <param name="element">The element.</param>
         /// <param name="attributes">The attributes of the start tag.</param>
-        private static void ApplyAttributes(HtmlElement element, IReadOnlyList<HtmlTokenAttribute> attributes)
+        /// <param name="content">The namespace the start tag is read in.</param>
+        private static void ApplyAttributes(HtmlElement element, IReadOnlyList<HtmlTokenAttribute> attributes, Content content)
         {
             if (attributes is null || attributes.Count == 0)
             {
@@ -326,11 +366,110 @@ namespace WebExpress.WebCore.WebHtml.Parser
                     continue;
                 }
 
+                var name = AdjustAttributeName(attr.Name, content);
+
                 element.Add(attr.IsBoolean
-                    ? new HtmlAttributeNoneValue(attr.Name)
-                    : new HtmlAttribute(attr.Name, WebUtility.HtmlDecode(attr.Value)));
+                    ? new HtmlAttributeNoneValue(name)
+                    : new HtmlAttribute(name, WebUtility.HtmlDecode(attr.Value)));
             }
         }
+
+        // ------------------------------------------------------------------
+        // Foreign content (svg and mathml)
+        // ------------------------------------------------------------------
+
+        /// <summary>
+        /// The namespace a start tag is read in.
+        /// </summary>
+        private enum Content
+        {
+            Html,
+            Svg,
+            MathMl
+        }
+
+        /// <summary>
+        /// Restores the case of an svg tag name.
+        /// </summary>
+        /// <remarks>
+        /// The tokenizer lowers every name, as html demands; svg and mathml are case-sensitive,
+        /// so a browser restores the mixed-case names inside them from fixed tables (the
+        /// "adjust svg tag names" and "adjust svg attributes" steps of the html standard).
+        /// Written back lowered, a viewbox or a lineargradient is no longer understood, and
+        /// the graphic is drawn without its scaling or its gradient.
+        /// </remarks>
+        /// <param name="tagName">The tag name as the tokenizer read it.</param>
+        /// <param name="content">The namespace the start tag is read in.</param>
+        /// <returns>The tag name in the case the namespace requires.</returns>
+        private static string AdjustTagName(string tagName, Content content)
+        {
+            return content == Content.Svg && SvgTagNames.TryGetValue(tagName, out var adjusted)
+                ? adjusted
+                : tagName;
+        }
+
+        /// <summary>
+        /// Restores the case of an svg or mathml attribute name.
+        /// </summary>
+        /// <param name="name">The attribute name as the tokenizer read it.</param>
+        /// <param name="content">The namespace the start tag is read in.</param>
+        /// <returns>The attribute name in the case the namespace requires.</returns>
+        private static string AdjustAttributeName(string name, Content content)
+        {
+            var table = content switch
+            {
+                Content.Svg => SvgAttributeNames,
+                Content.MathMl => MathMlAttributeNames,
+                _ => null
+            };
+
+            return table is not null && table.TryGetValue(name, out var adjusted)
+                ? adjusted
+                : name;
+        }
+
+        private static Dictionary<string, string> CaseTable(params string[] names) =>
+            names.ToDictionary(x => x.ToLowerInvariant(), x => x, StringComparer.OrdinalIgnoreCase);
+
+        /// <summary>
+        /// The svg elements whose content is html again.
+        /// </summary>
+        private static readonly HashSet<string> SvgIntegrationPoints = Names("foreignObject", "desc", "title");
+
+        /// <summary>
+        /// The mixed-case svg tag names of the html standard.
+        /// </summary>
+        private static readonly Dictionary<string, string> SvgTagNames = CaseTable(
+            "altGlyph", "altGlyphDef", "altGlyphItem", "animateColor", "animateMotion",
+            "animateTransform", "clipPath", "feBlend", "feColorMatrix", "feComponentTransfer",
+            "feComposite", "feConvolveMatrix", "feDiffuseLighting", "feDisplacementMap",
+            "feDistantLight", "feDropShadow", "feFlood", "feFuncA", "feFuncB", "feFuncG",
+            "feFuncR", "feGaussianBlur", "feImage", "feMerge", "feMergeNode", "feMorphology",
+            "feOffset", "fePointLight", "feSpecularLighting", "feSpotLight", "feTile",
+            "feTurbulence", "foreignObject", "glyphRef", "linearGradient", "radialGradient",
+            "textPath");
+
+        /// <summary>
+        /// The mixed-case svg attribute names of the html standard.
+        /// </summary>
+        private static readonly Dictionary<string, string> SvgAttributeNames = CaseTable(
+            "attributeName", "attributeType", "baseFrequency", "baseProfile", "calcMode",
+            "clipPathUnits", "diffuseConstant", "edgeMode", "filterUnits", "glyphRef",
+            "gradientTransform", "gradientUnits", "kernelMatrix", "kernelUnitLength", "keyPoints",
+            "keySplines", "keyTimes", "lengthAdjust", "limitingConeAngle", "markerHeight",
+            "markerUnits", "markerWidth", "maskContentUnits", "maskUnits", "numOctaves",
+            "pathLength", "patternContentUnits", "patternTransform", "patternUnits", "pointsAtX",
+            "pointsAtY", "pointsAtZ", "preserveAlpha", "preserveAspectRatio", "primitiveUnits",
+            "refX", "refY", "repeatCount", "repeatDur", "requiredExtensions", "requiredFeatures",
+            "specularConstant", "specularExponent", "spreadMethod", "startOffset",
+            "stdDeviation", "stitchTiles", "surfaceScale", "systemLanguage", "tableValues",
+            "targetX", "targetY", "textLength", "viewBox", "viewTarget", "xChannelSelector",
+            "yChannelSelector", "zoomAndPan");
+
+        /// <summary>
+        /// The mixed-case mathml attribute names of the html standard.
+        /// </summary>
+        private static readonly Dictionary<string, string> MathMlAttributeNames = CaseTable("definitionURL");
 
         // ------------------------------------------------------------------
         // Optional end tags

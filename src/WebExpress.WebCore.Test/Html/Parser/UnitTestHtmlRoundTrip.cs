@@ -115,6 +115,36 @@ namespace WebExpress.WebCore.Test.Html.Parser
         }
 
         /// <summary>
+        /// Svg and mathml names are case-sensitive: inside them the mixed case the tokenizer
+        /// lowered is restored, as a browser does, while html names elsewhere stay lowered.
+        /// </summary>
+        [Theory]
+        [InlineData("<svg viewBox=\"0 0 10 10\" preserveAspectRatio=\"none\"><path d=\"M0 0\" pathLength=\"5\"></path></svg>", "<svg viewBox=\"0 0 10 10\" preserveAspectRatio=\"none\"><path d=\"M0 0\" pathLength=\"5\"></path></svg>")]
+        [InlineData("<SVG VIEWBOX=\"0 0 1 1\"><LINEARGRADIENT GRADIENTUNITS=\"userSpaceOnUse\"></LINEARGRADIENT></SVG>", "<svg viewBox=\"0 0 1 1\"><linearGradient gradientUnits=\"userSpaceOnUse\"></linearGradient></svg>")]
+        [InlineData("<svg><defs><clipPath id=\"c\" clipPathUnits=\"objectBoundingBox\"><rect width=\"1\"></rect></clipPath><radialGradient id=\"g\"><stop offset=\"0\"></stop></radialGradient></defs></svg>", "<svg><defs><clipPath id=\"c\" clipPathUnits=\"objectBoundingBox\"><rect width=\"1\"></rect></clipPath><radialGradient id=\"g\"><stop offset=\"0\"></stop></radialGradient></defs></svg>")]
+        [InlineData("<svg><filter><feGaussianBlur stdDeviation=\"2\"></feGaussianBlur></filter><text><textPath startOffset=\"1\">t</textPath></text></svg>", "<svg><filter><feGaussianBlur stdDeviation=\"2\"></feGaussianBlur></filter><text><textPath startOffset=\"1\">t</textPath></text></svg>")]
+        [InlineData("<svg><foreignObject><div viewBox=\"x\"><clipPath></clipPath></div></foreignObject><g viewBox=\"0 0 1 1\"></g></svg>", "<svg><foreignObject><div viewbox=\"x\"><clippath></clippath></div></foreignObject><g viewBox=\"0 0 1 1\"></g></svg>")]
+        [InlineData("<div viewBox=\"x\"><lineargradient></lineargradient></div><svg viewBox=\"0 0 1 1\"></svg>", "<div viewbox=\"x\"><lineargradient></lineargradient></div><svg viewBox=\"0 0 1 1\"></svg>")]
+        [InlineData("<math definitionURL=\"u\"><mi definitionurl=\"v\">x</mi></math>", "<math definitionURL=\"u\"><mi definitionURL=\"v\">x</mi></math>")]
+        [InlineData("<svg><a href=\"#\" viewBox=\"0 0 1 1\">l</a></svg>", "<svg><a href=\"#\" viewBox=\"0 0 1 1\">l</a></svg>")]
+        public void ForeignContent_RestoresMixedCase(string html, string expected)
+        {
+            Assert.Equal(expected, RoundTrip(html));
+        }
+
+        /// <summary>
+        /// A mixed-case svg attribute is found under either spelling.
+        /// </summary>
+        [Fact]
+        public void ForeignContent_AttributeIsFoundInAnyCase()
+        {
+            var svg = Parser.Parse("<svg viewBox=\"0 0 10 10\"></svg>").OfType<HtmlElementMultimediaSvg>().Single();
+
+            Assert.Equal("0 0 10 10", svg.GetUserAttribute("viewBox"));
+            Assert.Equal("0 0 10 10", svg.GetUserAttribute("viewbox"));
+        }
+
+        /// <summary>
         /// List items without end tags become siblings, not each other's children.
         /// </summary>
         [Fact]
