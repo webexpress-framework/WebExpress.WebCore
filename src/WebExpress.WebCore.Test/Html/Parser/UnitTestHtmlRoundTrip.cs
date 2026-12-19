@@ -133,6 +133,32 @@ namespace WebExpress.WebCore.Test.Html.Parser
         }
 
         /// <summary>
+        /// An html start tag inside svg or mathml closes the foreign elements up to the next
+        /// html element or integration point and is read as html there, as in a browser.
+        /// </summary>
+        [Theory]
+        [InlineData("<svg><p>x</p></svg>", "<svg></svg><p>x</p>")]
+        [InlineData("<svg><circle r=\"1\"></circle><div>a</div><rect></rect></svg>", "<svg><circle r=\"1\"></circle></svg><div>a</div><rect></rect>")]
+        [InlineData("<div><svg><span>x</span></svg></div>", "<div><svg></svg><span>x</span></div>")]
+        [InlineData("<svg><g><img src=\"x\"></g></svg>", "<svg><g></g></svg><img src=\"x\">")]
+        [InlineData("<ul><li><svg><li>b</ul>", "<ul><li><svg></svg></li><li>b</li></ul>")]
+        [InlineData("<svg><font face=\"x\">t</font></svg>", "<svg></svg><font face=\"x\">t</font>")]
+        [InlineData("<svg><font>t</font></svg>", "<svg><font>t</font></svg>")]
+        [InlineData("<svg><foreignObject><p>x</p><div>y</div></foreignObject></svg>", "<svg><foreignObject><p>x</p><div>y</div></foreignObject></svg>")]
+        [InlineData("<svg><desc><b>d</b></desc><text>t</text></svg>", "<svg><desc><b>d</b></desc><text>t</text></svg>")]
+        [InlineData("<math><mi><b>x</b></mi></math>", "<math><mi><b>x</b></mi></math>")]
+        [InlineData("<math><mrow><p>x</p></mrow></math>", "<math><mrow></mrow></math><p>x</p>")]
+        [InlineData("<math><annotation-xml encoding=\"text/html\"><div>x</div></annotation-xml></math>", "<math><annotation-xml encoding=\"text/html\"><div>x</div></annotation-xml></math>")]
+        [InlineData("<math><annotation-xml><div>x</div></annotation-xml></math>", "<math><annotation-xml></annotation-xml></math><div>x</div>")]
+        [InlineData("<p>a<svg><g></p>b", "<p>a<svg><g></g></svg></p>b")]
+        [InlineData("<svg></br></svg>", "<svg></svg><br>")]
+        [InlineData("a</br>b", "a<br>b")]
+        public void ForeignContent_HtmlBreaksOut(string html, string expected)
+        {
+            Assert.Equal(expected, RoundTrip(html));
+        }
+
+        /// <summary>
         /// A mixed-case svg attribute is found under either spelling.
         /// </summary>
         [Fact]

@@ -89,7 +89,7 @@ namespace WebExpress.WebCore.WebHtml.Parser
         private static List<IHtmlNode> ParseTokens(IReadOnlyList<HtmlToken> tokens)
         {
             var roots = new List<IHtmlNode>();
-            var open = new List<(HtmlElement Element, string TagName, List<IHtmlNode> Children)>();
+            var open = new List<(HtmlElement Element, string TagName, Content Namespace, List<IHtmlNode> Children)>();
 
             List<IHtmlNode> Target() => open.Count > 0 ? open[^1].Children : roots;
 
@@ -97,7 +97,7 @@ namespace WebExpress.WebCore.WebHtml.Parser
             {
                 for (var i = 0; i < count; i++)
                 {
-                    var (element, _, children) = open[^1];
+                    var (element, _, _, children) = open[^1];
                     open.RemoveAt(open.Count - 1);
                     element.Add([.. children]);
                 }
@@ -145,41 +145,85 @@ namespace WebExpress.WebCore.WebHtml.Parser
                 }
             }
 
-            // the namespace a start tag is read in: svg and math open their own, and the
-            // integration points of svg (foreignObject, desc, title) return to html
-            Content ContentOf(string tagName)
+            // inside an html integration point (svg foreignObject, desc and title, or a mathml
+            // annotation-xml that declares html) the content is html again
+            bool IsHtmlIntegrationPoint(int i)
             {
-                if (string.Equals(tagName, "svg", StringComparison.OrdinalIgnoreCase))
+                var (element, name, ns, _) = open[i];
+
+                return (ns == Content.Svg && SvgIntegrationPoints.Contains(name))
+                    || (ns == Content.MathMl
+                        && string.Equals(name, "annotation-xml", StringComparison.OrdinalIgnoreCase)
+                        && HtmlAnnotationEncodings.Contains(element.GetUserAttribute("encoding")));
+            }
+
+            // the token elements of mathml hold text and html, but no further mathml
+            bool IsMathMlTextIntegrationPoint(int i)
+            {
+                return open[i].Namespace == Content.MathMl && MathMlTextIntegrationPoints.Contains(open[i].TagName);
+            }
+
+            // whether a start tag is read by the rules of svg or mathml rather than of html
+            bool InForeignContent(string tagName)
+            {
+                if (open.Count == 0 || open[^1].Namespace == Content.Html)
                 {
-                    return Content.Svg;
+                    return false;
                 }
 
-                if (string.Equals(tagName, "math", StringComparison.OrdinalIgnoreCase))
+                var current = open.Count - 1;
+
+                if (IsMathMlTextIntegrationPoint(current) && !MathMlTokenContent.Contains(tagName))
                 {
-                    return Content.MathMl;
+                    return false;
                 }
 
-                for (var i = open.Count - 1; i >= 0; i--)
+                if (open[current].Namespace == Content.MathMl
+                    && string.Equals(open[current].TagName, "annotation-xml", StringComparison.OrdinalIgnoreCase)
+                    && string.Equals(tagName, "svg", StringComparison.OrdinalIgnoreCase))
                 {
-                    var name = open[i].TagName;
-
-                    if (SvgIntegrationPoints.Contains(name))
-                    {
-                        return Content.Html;
-                    }
-
-                    if (string.Equals(name, "svg", StringComparison.OrdinalIgnoreCase))
-                    {
-                        return Content.Svg;
-                    }
-
-                    if (string.Equals(name, "math", StringComparison.OrdinalIgnoreCase))
-                    {
-                        return Content.MathMl;
-                    }
+                    return false;
                 }
 
-                return Content.Html;
+                return !IsHtmlIntegrationPoint(current);
+            }
+
+            // an html element cannot live inside svg or mathml: a browser closes the foreign
+            // elements up to the next html element or integration point and reads the tag as
+            // html there. Without this, <svg><p> put the paragraph into the graphic, where it is
+            // not drawn, and everything after it vanished with it.
+            void BreakOut()
+            {
+                while (open.Count > 0
+                    && open[^1].Namespace != Content.Html
+                    && !IsHtmlIntegrationPoint(open.Count - 1)
+                    && !IsMathMlTextIntegrationPoint(open.Count - 1))
+                {
+                    Close(1);
+                }
+            }
+
+            // returns the namespace a start tag is read in, after closing what it ends
+            Content Start(HtmlToken token)
+            {
+                if (InForeignContent(token.TagName))
+                {
+                    if (!BreaksOutOfForeignContent(token))
+                    {
+                        return open[^1].Namespace;
+                    }
+
+                    BreakOut();
+                }
+
+                CloseImplied(token.TagName);
+
+                return token.TagName.ToLowerInvariant() switch
+                {
+                    "svg" => Content.Svg,
+                    "math" => Content.MathMl,
+                    _ => Content.Html
+                };
             }
 
             void CloseIfCurrent(HashSet<string> names)
@@ -268,24 +312,36 @@ namespace WebExpress.WebCore.WebHtml.Parser
                         break;
 
                     case HtmlTokenType.SelfClosingTag:
-                        CloseImplied(token.TagName);
-                        var selfClosing = Create(token, ContentOf(token.TagName));
+                        var selfClosing = Create(token, Start(token));
                         Target().Add(selfClosing);
                         break;
 
                     case HtmlTokenType.StartTag:
-                        CloseImplied(token.TagName);
-                        var content = ContentOf(token.TagName);
+                        var content = Start(token);
                         var element = Create(token, content);
                         Target().Add(element);
 
                         if (element.CloseTag && open.Count < MaxNestingDepth)
                         {
-                            open.Add((element, AdjustTagName(token.TagName, content), []));
+                            open.Add((element, AdjustTagName(token.TagName, content), content, []));
                         }
                         break;
 
                     case HtmlTokenType.EndTag:
+                        if (token.TagName.ToLowerInvariant() is "p" or "br" && InForeignContent(token.TagName))
+                        {
+                            // the two end tags html reads even without a matching start tag
+                            // leave svg and mathml as well, then are read as html
+                            BreakOut();
+                        }
+
+                        if (string.Equals(token.TagName, "br", StringComparison.OrdinalIgnoreCase))
+                        {
+                            // a browser reads the stray </br> as <br>
+                            Target().Add(Create(new HtmlToken(HtmlTokenType.SelfClosingTag, token.TagName, []), Content.Html));
+                            break;
+                        }
+
                         var index = open.FindLastIndex(x => string.Equals(x.TagName, token.TagName, StringComparison.OrdinalIgnoreCase));
 
                         if (index >= 0)
@@ -432,9 +488,51 @@ namespace WebExpress.WebCore.WebHtml.Parser
             names.ToDictionary(x => x.ToLowerInvariant(), x => x, StringComparer.OrdinalIgnoreCase);
 
         /// <summary>
+        /// Determines whether a start tag inside svg or mathml stands for html, which a browser
+        /// moves out of the foreign element (the list of the html standard; font only with a
+        /// presentational attribute, as svg has a font element of its own).
+        /// </summary>
+        /// <param name="token">The start tag.</param>
+        /// <returns>True if the tag leaves the foreign content.</returns>
+        private static bool BreaksOutOfForeignContent(HtmlToken token)
+        {
+            if (string.Equals(token.TagName, "font", StringComparison.OrdinalIgnoreCase))
+            {
+                return token.Attributes?.Any(x => x.Name is "color" or "face" or "size") == true;
+            }
+
+            return BreakOutTags.Contains(token.TagName);
+        }
+
+        /// <summary>
+        /// The html start tags that end svg and mathml content.
+        /// </summary>
+        private static readonly HashSet<string> BreakOutTags = Names(
+            "b", "big", "blockquote", "body", "br", "center", "code", "dd", "div", "dl", "dt",
+            "em", "embed", "h1", "h2", "h3", "h4", "h5", "h6", "head", "hr", "i", "img", "li",
+            "listing", "menu", "meta", "nobr", "ol", "p", "pre", "ruby", "s", "small", "span",
+            "strong", "strike", "sub", "sup", "table", "tt", "u", "ul", "var");
+
+        /// <summary>
         /// The svg elements whose content is html again.
         /// </summary>
         private static readonly HashSet<string> SvgIntegrationPoints = Names("foreignObject", "desc", "title");
+
+        /// <summary>
+        /// The mathml token elements, whose content is html except for the two mathml
+        /// elements in <see cref="MathMlTokenContent"/>.
+        /// </summary>
+        private static readonly HashSet<string> MathMlTextIntegrationPoints = Names("mi", "mo", "mn", "ms", "mtext");
+
+        /// <summary>
+        /// The mathml elements that stay mathml inside a token element.
+        /// </summary>
+        private static readonly HashSet<string> MathMlTokenContent = Names("mglyph", "malignmark");
+
+        /// <summary>
+        /// The encodings under which a mathml annotation-xml holds html.
+        /// </summary>
+        private static readonly HashSet<string> HtmlAnnotationEncodings = Names("text/html", "application/xhtml+xml");
 
         /// <summary>
         /// The mixed-case svg tag names of the html standard.
