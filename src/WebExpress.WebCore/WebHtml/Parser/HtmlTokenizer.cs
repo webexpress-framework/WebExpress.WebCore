@@ -195,6 +195,13 @@ namespace WebExpress.WebCore.WebHtml.Parser
                 return ReadStartTag();
             }
 
+            // a processing instruction such as <?xml ...?> has no meaning in html; a browser
+            // hides it as a comment instead of showing it as text
+            if (Current == '?')
+            {
+                return ReadBogusComment();
+            }
+
             // anything else – treat the stray '<' as text
             return new HtmlToken(HtmlTokenType.Text, "<");
         }
@@ -207,8 +214,8 @@ namespace WebExpress.WebCore.WebHtml.Parser
         /// The starting position of the '!' character in the input.
         /// </param>
         /// <returns>
-        /// An HTML token representing a comment, DOCTYPE declaration, or text 
-        /// token for unknown constructs.
+        /// An HTML token representing a comment, DOCTYPE declaration, or CDATA
+        /// section; an unknown construct is a comment.
         /// </returns>
         private HtmlToken ReadBangToken(int start)
         {
@@ -231,19 +238,25 @@ namespace WebExpress.WebCore.WebHtml.Parser
                 return ReadDoctype();
             }
 
-            // unknown bang construct – consume until '>' and emit as text
-            var builder = new StringBuilder("<!");
-            while (_position < _input.Length && Current != '>')
-            {
-                builder.Append(Current);
-                _position++;
-            }
-            if (Current == '>')
-            {
-                builder.Append('>');
-                _position++;
-            }
-            return new HtmlToken(HtmlTokenType.Text, builder.ToString());
+            // an unknown construct, a CDATA section outside svg and mathml included, is hidden
+            // by a browser as a comment; shown as text it put content on the page the browser
+            // never renders
+            return ReadBogusComment();
+        }
+
+        /// <summary>
+        /// Reads a construct a browser turns into a comment that ends at the first '&gt;', not
+        /// at "--&gt;": an unknown "&lt;!" construct or a "&lt;?" processing instruction.
+        /// </summary>
+        /// <returns>A comment token holding the construct's text after "&lt;!" or "&lt;".</returns>
+        private HtmlToken ReadBogusComment()
+        {
+            var end = _input.IndexOf('>', _position);
+            var value = end < 0 ? _input[_position..] : _input[_position..end];
+
+            _position = end < 0 ? _input.Length : end + 1;
+
+            return new HtmlToken(HtmlTokenType.Comment, value);
         }
 
         /// <summary>

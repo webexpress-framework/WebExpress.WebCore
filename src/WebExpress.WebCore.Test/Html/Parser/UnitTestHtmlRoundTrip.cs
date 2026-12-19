@@ -177,6 +177,23 @@ namespace WebExpress.WebCore.Test.Html.Parser
         }
 
         /// <summary>
+        /// Outside svg and mathml a CDATA section, an unknown "&lt;!" construct and a "&lt;?"
+        /// processing instruction are comments ending at the first '&gt;', as in a browser.
+        /// </summary>
+        [Theory]
+        [InlineData("a<![CDATA[x]]>b", "a<!-- [CDATA[x]] -->b")]
+        [InlineData("<p><![CDATA[a > b]]></p>", "<p><!-- [CDATA[a  --> b]]&gt;</p>")]
+        [InlineData("<!x>text", "<!-- x -->text")]
+        [InlineData("<?xml version=\"1.0\"?><p>a</p>", "<!-- ?xml version=\"1.0\"? --><p>a</p>")]
+        [InlineData("<svg><foreignObject><![CDATA[x]]><div><![CDATA[y]]></div></foreignObject></svg>", "<svg><foreignObject>x<div><!-- [CDATA[y]] --></div></foreignObject></svg>")]
+        [InlineData("a<!b", "a<!-- b -->")]
+        [InlineData("a < b", "a &lt; b")]
+        public void BogusComments_AreHiddenAsInBrowser(string html, string expected)
+        {
+            Assert.Equal(expected, RoundTrip(html));
+        }
+
+        /// <summary>
         /// Html ignores the slash of a start tag that is not void and opens the element, so the
         /// following content becomes its child; svg and mathml honour the slash.
         /// </summary>
