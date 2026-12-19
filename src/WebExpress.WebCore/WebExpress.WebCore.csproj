@@ -43,6 +43,9 @@
 	<ItemGroup>
 		<PackageReference Include="Microsoft.IdentityModel.JsonWebTokens" Version="8.25.0" />
 		<PackageReference Include="Microsoft.IdentityModel.Protocols.OpenIdConnect" Version="8.25.0" />
+		<!-- Microsoft.IdentityModel 8.25.0 brings Microsoft.Bcl.Cryptography 10.0.2, which is open to
+		     denial of service (GHSA-jhxf-6qff-p2jg); pinned to the patched release until it ships a newer one -->
+		<PackageReference Include="Microsoft.Bcl.Cryptography" Version="11.0.1" />
 	</ItemGroup>
 
 	<ItemGroup>
