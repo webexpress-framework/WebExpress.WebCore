@@ -46,8 +46,10 @@ namespace WebExpress.WebCore.WebHtml.Parser
                 ["h5"] = () => new HtmlElementSectionH5(),
                 ["h6"] = () => new HtmlElementSectionH6(),
                 ["header"] = () => new HtmlElementSectionHeader(),
+                ["hgroup"] = () => new HtmlElementSectionHgroup(),
                 ["main"] = () => new HtmlElementSectionMain(),
                 ["nav"] = () => new HtmlElementSectionNav(),
+                ["search"] = () => new HtmlElementSectionSearch(),
                 ["section"] = () => new HtmlElementSectionSection(),
 
                 // Text content
@@ -107,7 +109,6 @@ namespace WebExpress.WebCore.WebHtml.Parser
                 ["embed"] = () => new HtmlElementEmbeddedEmbed(),
                 ["iframe"] = () => new HtmlElementEmbeddedIframe(),
                 ["object"] = () => new HtmlElementEmbeddedObject(),
-                ["param"] = () => new HtmlElementEmbeddedParam(),
                 ["picture"] = () => new HtmlElementEmbeddedPicture(),
                 ["source"] = () => new HtmlElementEmbeddedSource(),
 
@@ -139,10 +140,10 @@ namespace WebExpress.WebCore.WebHtml.Parser
                 ["label"] = () => new HtmlElementFieldLabel(),
                 ["legend"] = () => new HtmlElementFieldLegend(),
                 ["select"] = () => new HtmlElementFieldSelect(),
+                ["selectedcontent"] = () => new HtmlElementFormSelectedcontent(),
                 ["datalist"] = () => new HtmlElementFormDatalist(),
                 ["fieldset"] = () => new HtmlElementFormFieldset(),
                 ["form"] = () => new HtmlElementFormForm(),
-                ["keygen"] = () => new HtmlElementFormKeygen(),
                 ["meter"] = () => new HtmlElementFormMeter(),
                 ["optgroup"] = () => new HtmlElementFormOptgroup(),
                 ["option"] = () => new HtmlElementFormOption(),
@@ -151,7 +152,7 @@ namespace WebExpress.WebCore.WebHtml.Parser
                 ["textarea"] = () => new HtmlElementFormTextarea(),
 
                 // Interactive
-                ["command"] = () => new HtmlElementInteractiveCommand(),
+                ["dialog"] = () => new HtmlElementInteractiveDialog(),
                 ["details"] = () => new HtmlElementInteractiveDetails(),
                 ["menu"] = () => new HtmlElementInteractiveMenu(),
                 ["summary"] = () => new HtmlElementInteractiveSummary(),
@@ -185,8 +186,10 @@ namespace WebExpress.WebCore.WebHtml.Parser
                 return factory();
             }
 
-            // Unknown tag – return a generic element so parsing remains robust.
-            return new HtmlElement(tagName);
+            // Unknown tag – return a generic element so parsing remains robust. A void element
+            // such as the obsolete keygen or param has no class of its own, but must still be
+            // written without an end tag.
+            return new HtmlElement(tagName, !HtmlTokenizer.IsVoidElement(tagName));
         }
 
         /// <summary>

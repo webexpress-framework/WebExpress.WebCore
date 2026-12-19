@@ -1,11 +1,19 @@
 ﻿using System;
-using System.Text;
+using System.Linq;
 
 namespace WebExpress.WebCore.WebHtml
 {
     /// <summary>
     /// Used to define metadata that cannot be defined with any other HTML element.
     /// </summary>
+    /// <remarks>
+    /// Only charset carries its value directly; every other declaration is addressed by name
+    /// and holds its value in content. Writing them all as a single attribute produced markup a
+    /// browser has no rule for and silently dropped - which is how the viewport declaration came
+    /// to have no effect on small screens. <see cref="Key"/> and <see cref="Value"/> are therefore
+    /// kept as the real attributes, so that a meta element read by the parser, which knows
+    /// nothing of a key, is written back exactly as it was read.
+    /// </remarks>
     public class HtmlElementMetadataMeta : HtmlElement, IHtmlElementMetadata
     {
         /// <summary>
@@ -15,24 +23,49 @@ namespace WebExpress.WebCore.WebHtml
         private static readonly string[] _standaloneKeys = ["charset"];
 
         /// <summary>
-        /// Gets or sets the attribute name.
+        /// Gets or sets the name of the declaration: charset, or the name of a name/content pair.
         /// </summary>
-        public string Key { get; set; }
+        public string Key
+        {
+            get => StandaloneKey ?? (HasAttribute("name") ? GetAttribute("name") : null);
+            set
+            {
+                var current = Value;
+
+                RemoveAttribute("name");
+                RemoveAttribute("content");
+
+                foreach (var key in _standaloneKeys)
+                {
+                    RemoveAttribute(key);
+                }
+
+                if (IsStandalone(value))
+                {
+                    SetAttributeAllowEmpty(value.ToLowerInvariant(), current ?? string.Empty);
+                }
+                else
+                {
+                    SetAttribute("name", value);
+                    SetAttributeAllowEmpty("content", HasAttribute("name") ? current : null);
+                }
+            }
+        }
 
         /// <summary>
-        /// Gets or sets the value.
+        /// Gets or sets the value of the declaration.
         /// </summary>
         public string Value
         {
-            get => GetAttribute(Key);
-            set => SetAttribute(Key, value);
+            get => StandaloneKey is { } key ? GetAttribute(key) : GetAttribute("content");
+            set => SetAttributeAllowEmpty(StandaloneKey ?? "content", value);
         }
 
         /// <summary>
         /// Initializes a new instance of the class.
         /// </summary>
         public HtmlElementMetadataMeta()
-            : base("meta")
+            : base("meta", false)
         {
         }
 
@@ -40,10 +73,8 @@ namespace WebExpress.WebCore.WebHtml
         /// Initializes a new instance of the class.
         /// </summary>
         public HtmlElementMetadataMeta(string key)
-            : this()
+            : this(key, string.Empty)
         {
-            Key = key;
-            SetAttribute(Key, "");
         }
 
         /// <summary>
@@ -53,46 +84,22 @@ namespace WebExpress.WebCore.WebHtml
             : this()
         {
             Key = key;
-            SetAttribute(Key, value);
+            Value = value ?? string.Empty;
         }
 
         /// <summary>
-        /// Convert to a string using a StringBuilder.
+        /// Gets the standalone key the element carries, or null for a name/content pair.
         /// </summary>
-        /// <remarks>
-        /// Only charset carries its value directly; every other declaration is
-        /// addressed by name and holds its value in content. Writing them all as
-        /// a single attribute produced markup a browser has no rule for and
-        /// silently dropped - which is how the viewport declaration came to have
-        /// no effect on small screens.
-        /// </remarks>
-        /// <param name="builder">The string builder.</param>
-        /// <param name="deep">The call depth.</param>
-        public override void ToString(StringBuilder builder, int deep)
+        private string StandaloneKey => _standaloneKeys.FirstOrDefault(HasAttribute);
+
+        /// <summary>
+        /// Determines whether a key names a declaration in its own right.
+        /// </summary>
+        /// <param name="key">The key.</param>
+        /// <returns>True for charset; otherwise, false.</returns>
+        private static bool IsStandalone(string key)
         {
-            builder.AppendLine();
-            builder.Append(string.Empty.PadRight(deep));
-            builder.Append("<");
-            builder.Append(ElementName);
-            builder.Append(" ");
-
-            // values go through the attribute escaping, so a quote in a description cannot end
-            // the attribute and inject markup into the head
-            if (Array.Exists(_standaloneKeys, x => x.Equals(Key, StringComparison.OrdinalIgnoreCase)))
-            {
-                builder.Append(Key);
-                builder.Append("=\"");
-                HtmlAttribute.Escape(builder, Value);
-                builder.Append("\">");
-
-                return;
-            }
-
-            builder.Append("name=\"");
-            HtmlAttribute.Escape(builder, Key);
-            builder.Append("\" content=\"");
-            HtmlAttribute.Escape(builder, Value);
-            builder.Append("\">");
+            return Array.Exists(_standaloneKeys, x => x.Equals(key, StringComparison.OrdinalIgnoreCase));
         }
     }
 }

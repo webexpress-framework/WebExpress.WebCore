@@ -95,6 +95,13 @@ namespace WebExpress.WebCore.WebMessage
         public string AuthenticationRequest { get; private set; }
 
         /// <summary>
+        /// Gets the X-WebExpress-Elevation header. A script that can ask the caller to confirm a
+        /// privileged action sends it, so a page it loads is answered with the challenge instead of a
+        /// page explaining that the address needs a confirmation.
+        /// </summary>
+        public string ElevationRequest { get; private set; }
+
+        /// <summary>
         /// Gets the Sec-Fetch-Site header. Browsers set it themselves and scripts cannot forge it,
         /// so it tells reliably whether a request was triggered by another site.
         /// </summary>
@@ -167,6 +174,7 @@ namespace WebExpress.WebCore.WebMessage
             Referer = requestFeature.Headers.Referer;
             Origin = requestFeature.Headers.Origin;
             AuthenticationRequest = requestFeature.Headers["X-WebExpress-Auth"];
+            ElevationRequest = requestFeature.Headers["X-WebExpress-Elevation"];
             SecFetchSite = requestFeature.Headers["Sec-Fetch-Site"];
             IfNoneMatch = requestFeature.Headers.IfNoneMatch;
             Range = requestFeature.Headers.Range;

@@ -64,6 +64,20 @@ namespace WebExpress.WebCore.WebIdentity
         IResponse CreateForbiddenResponse(IRequest request, IPageContext initiator, IIdentity identity);
 
         /// <summary>
+        /// Creates the page that asks a signed-in caller to confirm a privileged action before the
+        /// page they navigated to opens.
+        /// </summary>
+        /// <param name="request">The request that requires the confirmation.</param>
+        /// <param name="initiator">The page the caller navigated to.</param>
+        /// <param name="identity">The signed-in identity that is asked.</param>
+        /// <param name="demand">The action, and the resource it concerns, that has to be confirmed.</param>
+        /// <returns>
+        /// The prompt page of the first identity provider of the application that shows one;
+        /// otherwise, <c>null</c>. The server then falls back to the status page.
+        /// </returns>
+        IResponse CreateElevationPrompt(IRequest request, IPageContext initiator, IIdentity identity, WebElevation.ElevationDemand demand);
+
+        /// <summary>
         /// Issues a provider-independent token pair and queues its protected response cookies.
         /// </summary>
         /// <param name="identity">The verified identity whose authorization snapshot is being processed.</param>

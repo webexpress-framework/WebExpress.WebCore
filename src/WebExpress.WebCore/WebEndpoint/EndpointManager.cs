@@ -318,10 +318,13 @@ namespace WebExpress.WebCore.WebEndpoint
                 var attributeType = attrData.AttributeType;
                 var constructorArgs = new List<object>();
 
-                // extract constructor arguments
+                // extract constructor arguments; the metadata holds an enum argument as its
+                // underlying number, which no enum-typed constructor parameter would bind to
                 foreach (var arg in attrData.ConstructorArguments)
                 {
-                    constructorArgs.Add(arg.Value);
+                    constructorArgs.Add(arg.ArgumentType.IsEnum && arg.Value is not null
+                        ? Enum.ToObject(arg.ArgumentType, arg.Value)
+                        : arg.Value);
                 }
 
                 // instantiate the attribute using reflection

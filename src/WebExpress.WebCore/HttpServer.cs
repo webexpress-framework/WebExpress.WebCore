@@ -24,6 +24,7 @@ using WebExpress.WebCore.Internationalization;
 using WebExpress.WebCore.WebApplication;
 using WebExpress.WebCore.WebCertificate;
 using WebExpress.WebCore.WebCluster;
+using WebExpress.WebCore.WebElevation;
 using WebExpress.WebCore.WebEndpoint;
 using WebExpress.WebCore.WebHealth;
 using WebExpress.WebCore.WebHtml;
@@ -561,10 +562,6 @@ namespace WebExpress.WebCore
                 _webHost = null;
                 Kestrel = null;
                 ReleaseResource(HttpServerContext.CertificateManager.Dispose);
-                if (_authenticationEndpoint.IsValueCreated)
-                {
-                    ReleaseResource(_authenticationEndpoint.Value.Dispose);
-                }
                 ServerTokenSource.Dispose();
             }
         }
@@ -672,6 +669,11 @@ namespace WebExpress.WebCore
             {
                 response = CreateBadRequestResponse(ex, request, searchResult);
             }
+            catch (ElevationRequiredException ex)
+            {
+                // the endpoint is about to run a privileged action the caller has not confirmed
+                response = CreateElevationRequiredResponse(request, searchResult, ex.Demand);
+            }
             catch (Exception ex)
             {
                 if (ex is TargetInvocationException tie && tie.InnerException is RedirectException rex)
@@ -688,6 +690,10 @@ namespace WebExpress.WebCore
                 else if (ex is TargetInvocationException { InnerException: BadRequestException badRequest })
                 {
                     response = CreateBadRequestResponse(badRequest, request, searchResult);
+                }
+                else if (ex is TargetInvocationException { InnerException: ElevationRequiredException elevation })
+                {
+                    response = CreateElevationRequiredResponse(request, searchResult, elevation.Demand);
                 }
                 else
                 {
@@ -1016,6 +1022,58 @@ namespace WebExpress.WebCore
                     request,
                     searchResult
                 );
+        }
+
+        /// <summary>
+        /// Builds the answer to a request that lacks the confirmation of a privileged action, in
+        /// place, so the caller can repeat the request unchanged once it is confirmed.
+        /// </summary>
+        /// <remarks>
+        /// A caller who is not signed in is asked to sign in first. A page the browser navigates
+        /// to cannot show a prompt before it exists, so a request without the header a prompting
+        /// script sends gets the forbidden page with the reason; everything else - a REST call, a
+        /// form a dialog submits, a page a script loads - gets the challenge to answer.
+        /// </remarks>
+        /// <param name="request">The request.</param>
+        /// <param name="searchResult">The resolved endpoint.</param>
+        /// <param name="demand">The missing confirmation.</param>
+        /// <returns>The response to send.</returns>
+        internal static IResponse CreateElevationRequiredResponse(IRequest request, SearchResult searchResult, ElevationDemand demand)
+        {
+            var identity = WebEx.ComponentHub?.IdentityManager?.GetCurrentIdentity(request);
+            var elevationManager = WebEx.ComponentHub?.ElevationManager;
+
+            if (identity is null || elevationManager is null)
+            {
+                return CreateAccessDeniedResponse(request, searchResult, identity);
+            }
+
+            if (searchResult?.EndpointContext is IPageContext pageContext && request?.Header?.ElevationRequest is null)
+            {
+                // a navigation has no script waiting for a challenge; the application's page asks,
+                // and only an application without one falls back to the status page
+                var prompt = WebEx.ComponentHub?.IdentityManager?.CreateElevationPrompt(request, pageContext, identity, demand);
+
+                if (prompt is not null)
+                {
+                    prompt.Header.CustomHeader[ElevationManager.HeaderName] = "required";
+                    prompt.Header.CacheControl = "no-store";
+
+                    return prompt;
+                }
+
+                var page = CreateStatusPage<ResponseForbidden>
+                (
+                    I18N.Translate(request, "webexpress.webcore:elevation.page"),
+                    request,
+                    searchResult
+                );
+                page.Header.CustomHeader[ElevationManager.HeaderName] = "required";
+
+                return page;
+            }
+
+            return elevationManager.CreateElevationResponse(request, demand);
         }
 
         /// <summary>
@@ -1481,7 +1539,8 @@ namespace WebExpress.WebCore
 
             var applicationContext = searchResult.EndpointContext.ApplicationContext;
 
-            if (httpContext.Request is Request request)
+            // application context for cookie validation on both http requests and websocket upgrades
+            if (httpContext.Request is RequestBase request)
             {
                 request.ApplicationContext = applicationContext;
                 request.EndpointContext = searchResult.EndpointContext;
@@ -1502,6 +1561,17 @@ namespace WebExpress.WebCore
 
                     return;
                 }
+            }
+
+            // after the policies, so a caller who may not use the endpoint at all is refused as
+            // before and never asked to confirm anything
+            var elevation = WebEx.ComponentHub.ElevationManager?.CheckElevation(httpContext.Request, searchResult.EndpointContext);
+
+            if (elevation is not null)
+            {
+                await SendAsync(httpContext, CreateElevationRequiredResponse(httpContext.Request, searchResult, elevation));
+
+                return;
             }
 
             if (httpContext is HttpWebSocketContext)

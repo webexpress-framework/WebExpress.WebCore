@@ -18,6 +18,33 @@ namespace WebExpress.WebCore.WebHtml
             .Select(x => x as HtmlElementTextContentLi);
 
         /// <summary>
+        /// Gets or sets the number of the first item.
+        /// </summary>
+        public int? Start
+        {
+            get => GetIntAttribute("start");
+            set => SetIntAttribute("start", value);
+        }
+
+        /// <summary>
+        /// Gets or sets whether the items are numbered in descending order.
+        /// </summary>
+        public bool Reversed
+        {
+            get => HasAttribute("reversed");
+            set => SetFlag("reversed", value);
+        }
+
+        /// <summary>
+        /// Gets or sets the kind of numbering (1, a, A, i or I).
+        /// </summary>
+        public string Type
+        {
+            get => GetAttribute("type");
+            set => SetAttribute("type", value);
+        }
+
+        /// <summary>
         /// Initializes a new instance of the class.
         /// </summary>
         public HtmlElementTextContentOl()

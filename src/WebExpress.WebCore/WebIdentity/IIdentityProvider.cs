@@ -1,4 +1,5 @@
 ﻿using System.Collections.Generic;
+using WebExpress.WebCore.WebElevation;
 using WebExpress.WebCore.WebMessage;
 using WebExpress.WebCore.WebPage;
 
@@ -60,5 +61,19 @@ namespace WebExpress.WebCore.WebIdentity
         /// manager reports no response and the server falls back to the status page.
         /// </returns>
         IResponse CreateForbiddenResponse(IRequest request, IPageContext initiator, IIdentity identity);
+
+        /// <summary>
+        /// Creates the page a signed-in caller sees when they navigate to a page that requires a
+        /// privileged action they have not confirmed. A request a control sends is answered with
+        /// the challenge and confirmed by the transport; a navigation has no script waiting for
+        /// it, so the page itself has to ask. The default leaves it to the next provider and
+        /// finally to the status page.
+        /// </summary>
+        /// <param name="request">The request that requires the confirmation.</param>
+        /// <param name="initiator">The page the caller navigated to.</param>
+        /// <param name="identity">The signed-in identity that is asked.</param>
+        /// <param name="demand">The action, and the resource it concerns, that has to be confirmed.</param>
+        /// <returns>The prompt page, or null when this provider does not show one.</returns>
+        IResponse CreateElevationPrompt(IRequest request, IPageContext initiator, IIdentity identity, ElevationDemand demand) => null;
     }
 }

@@ -455,6 +455,34 @@ namespace WebExpress.WebCore.WebIdentity
         }
 
         /// <summary>
+        /// Creates the page that asks a signed-in caller to confirm a privileged action before the
+        /// page they navigated to opens.
+        /// </summary>
+        /// <param name="request">The request that requires the confirmation.</param>
+        /// <param name="initiator">The page the caller navigated to.</param>
+        /// <param name="identity">The signed-in identity that is asked.</param>
+        /// <param name="demand">The action, and the resource it concerns, that has to be confirmed.</param>
+        /// <returns>The prompt page of the first provider that shows one; otherwise, <c>null</c>.</returns>
+        public IResponse CreateElevationPrompt(IRequest request, IPageContext initiator, IIdentity identity, WebElevation.ElevationDemand demand)
+        {
+            if (initiator?.ApplicationContext is not null)
+            {
+                foreach (var provider in GetProviders(initiator.ApplicationContext))
+                {
+                    var response = provider.CreateElevationPrompt(request, initiator, identity, demand);
+
+                    if (response is not null)
+                    {
+                        // the first provider that can show a prompt wins
+                        return response;
+                    }
+                }
+            }
+
+            return null;
+        }
+
+        /// <summary>
         /// Creates a forbidden response page for the specified request when the authenticated
         /// user lacks the required permissions to access the requested resource.
         /// </summary>

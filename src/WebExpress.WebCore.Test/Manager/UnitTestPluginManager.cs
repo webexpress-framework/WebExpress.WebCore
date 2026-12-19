@@ -227,7 +227,7 @@ namespace WebExpress.WebCore.Test.Manager
             var plugin = componentHub.PluginManager?.GetPlugin(typeof(TestPlugin));
 
             // act
-            Assert.Equal("/server/assets/img/Logo.png", plugin.Icon.ToString());
+            Assert.Equal("/server/assets/img/myicon.svg", plugin.Icon.ToString());
         }
 
         /// <summary>

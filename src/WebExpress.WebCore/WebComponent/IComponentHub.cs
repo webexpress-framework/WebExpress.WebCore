@@ -5,6 +5,7 @@ using WebExpress.WebCore.WebApplication;
 using WebExpress.WebCore.WebAsset;
 using WebExpress.WebCore.WebCertificate;
 using WebExpress.WebCore.WebCluster;
+using WebExpress.WebCore.WebElevation;
 using WebExpress.WebCore.WebEmail;
 using WebExpress.WebCore.WebEndpoint;
 using WebExpress.WebCore.WebEvent;
@@ -183,6 +184,11 @@ namespace WebExpress.WebCore.WebComponent
         /// Resolves the durable replay and revocation store bound to each application.
         /// </summary>
         IIdentityTokenStoreManager IdentityTokenStoreManager { get; }
+
+        /// <summary>
+        /// Gets the manager that asks the caller to confirm privileged actions right before they run.
+        /// </summary>
+        IElevationManager ElevationManager { get; }
 
         /// <summary>
         /// Gets the session manager.

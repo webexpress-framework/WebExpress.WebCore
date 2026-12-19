@@ -38,6 +38,13 @@ namespace WebExpress.WebCore.WebHtml.Parser
         /// <summary>
         /// Represents the end of the token stream.
         /// </summary>
-        EndOfFile
+        EndOfFile,
+
+        /// <summary>
+        /// The text of a CDATA section, which only svg and mathml content knows; it is taken
+        /// literally, without decoding entities. Emitted only while the parser reads foreign
+        /// content.
+        /// </summary>
+        CData
     }
 }

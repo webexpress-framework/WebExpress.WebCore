@@ -259,6 +259,45 @@ namespace WebExpress.WebCore.WebIdentity
         }
 
         /// <summary>
+        /// Signs a challenge or a confirmation of a privileged action with the deployment's
+        /// authority, under a purpose no other part of the trust boundary accepts.
+        /// </summary>
+        /// <param name="claims">The trusted claims bound into the signed credential.</param>
+        /// <param name="applicationContext">The application the action belongs to.</param>
+        /// <param name="purpose">Either <c>elevation-challenge</c> or <c>elevation</c>.</param>
+        /// <param name="expires">The signed expiration deadline of the credential.</param>
+        /// <returns>The signed token.</returns>
+        internal string SignElevation(Dictionary<string, object> claims, IApplicationContext applicationContext, string purpose, DateTimeOffset expires)
+        {
+            return SignToken(claims, applicationContext, RequireElevationPurpose(purpose), expires);
+        }
+
+        /// <summary>
+        /// Accepts only an unexpired challenge or confirmation of a privileged action issued for the application.
+        /// </summary>
+        /// <param name="token">The serialized credential that must pass the required trust checks.</param>
+        /// <param name="applicationContext">The application the action belongs to.</param>
+        /// <param name="purpose">Either <c>elevation-challenge</c> or <c>elevation</c>.</param>
+        /// <returns>The verified token, or null when validation fails.</returns>
+        internal JsonWebToken ValidateElevation(string token, IApplicationContext applicationContext, string purpose)
+        {
+            return ValidateToken(token, applicationContext, RequireElevationPurpose(purpose));
+        }
+
+        /// <summary>
+        /// Keeps the elevation helpers from signing or accepting a credential of any other purpose,
+        /// which would let them mint sign-ins.
+        /// </summary>
+        /// <param name="purpose">The requested purpose.</param>
+        /// <returns>The purpose, when it is one of the elevation purposes.</returns>
+        private static string RequireElevationPurpose(string purpose)
+        {
+            return purpose is "elevation-challenge" or "elevation"
+                ? purpose
+                : throw new ArgumentException("Only elevation purposes are accepted.", nameof(purpose));
+        }
+
+        /// <summary>
         /// Allows logout at the refresh cookie path to end the original login grant.
         /// </summary>
         /// <param name="token">The serialized credential that must pass the required trust checks.</param>
@@ -422,7 +461,9 @@ namespace WebExpress.WebCore.WebIdentity
         private static IEnumerable<string> AcceptedAudiences(TokenAuthority authority, IApplicationContext applicationContext, string purpose)
         {
             var own = applicationContext.ApplicationId;
-            var applications = purpose == "challenge"
+            // a confirmation of a privileged action stays with the application that asked for it,
+            // so no member of its group can spend it
+            var applications = purpose is "challenge" or "elevation-challenge" or "elevation"
                 ? [own]
                 : authority.Groups
                     .Where(x => x.Contains(own, StringComparer.OrdinalIgnoreCase))

@@ -1,4 +1,4 @@
-using System.Text.Json;
+﻿using System.Text.Json;
 using WebExpress.WebCore.Test.Data;
 using WebExpress.WebCore.Test.Fixture;
 using WebExpress.WebCore.WebIdentity;
@@ -26,7 +26,7 @@ namespace WebExpress.WebCore.Test.Manager
         {
             // arrange
             using var fixture = new AuthenticationFixture();
-            using var endpoint = new AuthenticationEndpoint(fixture.Hub, fixture.Server);
+            var endpoint = new AuthenticationEndpoint(fixture.Hub, fixture.Server);
             fixture.Hub.IdentityProviderManager.Register(new PasswordProvider(), fixture.Application);
             var body = new Dictionary<string, object> { ["username"] = "alice", ["password"] = "correct" };
             if (rememberMe.HasValue) { body["rememberMe"] = rememberMe.Value; }
@@ -78,7 +78,7 @@ namespace WebExpress.WebCore.Test.Manager
         {
             // arrange
             using var fixture = new AuthenticationFixture();
-            using var endpoint = new AuthenticationEndpoint(fixture.Hub, fixture.Server);
+            var endpoint = new AuthenticationEndpoint(fixture.Hub, fixture.Server);
             fixture.Hub.IdentityProviderManager.Register(new PasswordProvider(), fixture.Application);
 
             // act
@@ -110,7 +110,7 @@ namespace WebExpress.WebCore.Test.Manager
         {
             // arrange
             using var fixture = new AuthenticationFixture(requireHttps: scheme == "https");
-            using var endpoint = new AuthenticationEndpoint(fixture.Hub, fixture.Server);
+            var endpoint = new AuthenticationEndpoint(fixture.Hub, fixture.Server);
             fixture.Hub.IdentityProviderManager.Register(new PasswordProvider(), fixture.Application);
             var context = new Microsoft.AspNetCore.Http.DefaultHttpContext();
             context.TraceIdentifier = Guid.NewGuid().ToString("N");
@@ -162,7 +162,7 @@ namespace WebExpress.WebCore.Test.Manager
             // arrange - the fixture's requests arrive from 127.0.0.1, which plays the proxy
             using var fixture = new AuthenticationFixture(requireHttps: false);
             var resolver = new ForwardedClientResolver(new SecuritySettings { TrustedProxies = ["127.0.0.1"] });
-            using var endpoint = new AuthenticationEndpoint(fixture.Hub, fixture.Server, resolver);
+            var endpoint = new AuthenticationEndpoint(fixture.Hub, fixture.Server, resolver);
             fixture.Hub.IdentityProviderManager.Register(new PasswordProvider(), fixture.Application);
 
             Task<IResponse> LoginAsync(string client) => endpoint.HandleAsync(fixture.Request(
@@ -181,6 +181,34 @@ namespace WebExpress.WebCore.Test.Manager
         }
 
         /// <summary>
+        /// The login throttle holds for a deployment as a whole: attempts sent at once and spread
+        /// over several instances sharing the token store pass it no more often than one instance
+        /// alone would let them.
+        /// </summary>
+        /// <returns>A task that completes after the burst has been answered.</returns>
+        [Fact]
+        public async Task LoginThrottleHoldsAcrossInstances()
+        {
+            // arrange
+            using var fixture = new AuthenticationFixture(requireHttps: false);
+            var instances = new[]
+            {
+                new AuthenticationEndpoint(fixture.Hub, fixture.Server),
+                new AuthenticationEndpoint(fixture.Hub, fixture.Server),
+                new AuthenticationEndpoint(fixture.Hub, fixture.Server)
+            };
+            fixture.Hub.IdentityProviderManager.Register(new PasswordProvider(), fixture.Application);
+
+            // act
+            var answers = await Task.WhenAll(Enumerable.Range(0, 30).Select(i => Task.Run(() => instances[i % instances.Length].HandleAsync(
+                fixture.Request("X-WebExpress-Auth: 1\r\n", "POST", "/api/auth/login", "{\"username\":\"alice\",\"password\":\"wrong\"}", https: false)))));
+
+            // validation
+            Assert.Equal(AuthenticationEndpoint.MaximumLogins, answers.Count(x => x.Status != 429));
+            Assert.Equal(30 - AuthenticationEndpoint.MaximumLogins, answers.Count(x => x.Status == 429));
+        }
+
+        /// <summary>
         /// Keeps HTTPS mandatory when a deployment has not explicitly enabled development HTTP.
         /// </summary>
         /// <returns>A task that completes after the default transport rejection has been verified.</returns>
@@ -190,7 +218,7 @@ namespace WebExpress.WebCore.Test.Manager
             // arrange
             using var fixture = new AuthenticationFixture();
             fixture.Server.Configuration["WebExpress:Authentication:RequireHttps"] = null;
-            using var endpoint = new AuthenticationEndpoint(fixture.Hub, fixture.Server);
+            var endpoint = new AuthenticationEndpoint(fixture.Hub, fixture.Server);
 
             // act
             var response = await endpoint.HandleAsync(fixture.Request("X-WebExpress-Auth: 1\r\n", "POST",
@@ -210,7 +238,7 @@ namespace WebExpress.WebCore.Test.Manager
         public async Task DevelopmentHttpSupportsLoginRefreshAndLogout()
         {
             using var fixture = new AuthenticationFixture(requireHttps: false);
-            using var endpoint = new AuthenticationEndpoint(fixture.Hub, fixture.Server);
+            var endpoint = new AuthenticationEndpoint(fixture.Hub, fixture.Server);
             fixture.Hub.IdentityProviderManager.Register(new PasswordProvider(), fixture.Application);
             var login = await endpoint.HandleAsync(fixture.Request("X-WebExpress-Auth: 1\r\n", "POST",
                 "/api/auth/login", "{\"username\":\"alice\",\"password\":\"correct\"}", https: false));
@@ -296,7 +324,7 @@ namespace WebExpress.WebCore.Test.Manager
         public async Task LocalLoginRefreshAndLogoutUseTokenCookies()
         {
             using var fixture = new AuthenticationFixture();
-            using var endpoint = new AuthenticationEndpoint(fixture.Hub, fixture.Server);
+            var endpoint = new AuthenticationEndpoint(fixture.Hub, fixture.Server);
             fixture.Hub.IdentityProviderManager.Register(new PasswordProvider(), fixture.Application);
             var request = fixture.Request("X-WebExpress-Auth: 1\r\n", "POST", "/api/auth/login", "{\"username\":\"alice\",\"password\":\"correct\"}");
             var login = await endpoint.HandleAsync(request);
@@ -331,7 +359,7 @@ namespace WebExpress.WebCore.Test.Manager
         {
             // arrange
             using var fixture = new AuthenticationFixture();
-            using var endpoint = new AuthenticationEndpoint(fixture.Hub, fixture.Server);
+            var endpoint = new AuthenticationEndpoint(fixture.Hub, fixture.Server);
             fixture.Hub.IdentityProviderManager.Register(new PasswordProvider(), fixture.Application);
 
             // act
@@ -359,7 +387,7 @@ namespace WebExpress.WebCore.Test.Manager
         {
             // arrange
             using var fixture = new AuthenticationFixture();
-            using var endpoint = new AuthenticationEndpoint(fixture.Hub, fixture.Server);
+            var endpoint = new AuthenticationEndpoint(fixture.Hub, fixture.Server);
 
             // act
             var refused = await endpoint.HandleAsync(fixture.Request($"X-WebExpress-Auth: 1\r\nCookie: {IdentityManager.RefreshCookieName}=forged\r\n",
@@ -393,7 +421,7 @@ namespace WebExpress.WebCore.Test.Manager
         public async Task InvalidLoginDoesNotIssueCredentials(string headers, string method, string body, int status)
         {
             using var fixture = new AuthenticationFixture();
-            using var endpoint = new AuthenticationEndpoint(fixture.Hub, fixture.Server);
+            var endpoint = new AuthenticationEndpoint(fixture.Hub, fixture.Server);
             fixture.Hub.IdentityProviderManager.Register(new PasswordProvider(), fixture.Application);
             var response = await endpoint.HandleAsync(fixture.Request(headers, method, "/api/auth/login", body));
             Assert.Equal(status, response.Status);
@@ -409,7 +437,7 @@ namespace WebExpress.WebCore.Test.Manager
         public async Task PersonalCredentialEndpointRequiresOwner()
         {
             using var fixture = new AuthenticationFixture();
-            using var endpoint = new AuthenticationEndpoint(fixture.Hub, fixture.Server);
+            var endpoint = new AuthenticationEndpoint(fixture.Hub, fixture.Server);
             var owner = new Identity(Guid.NewGuid(), "alice", permissions: ["read"]);
             var pair = fixture.Manager.Login(owner, fixture.Request());
             var headers = $"X-WebExpress-Auth: 1\r\nCookie: {IdentityManager.AccessCookieName}={pair.AccessToken}\r\n";

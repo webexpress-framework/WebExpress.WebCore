@@ -1,4 +1,5 @@
-﻿using System.Text;
+﻿using System.Linq;
+using System.Text;
 
 namespace WebExpress.WebCore.WebHtml
 {
@@ -34,27 +35,47 @@ namespace WebExpress.WebCore.WebHtml
         /// <c>AddUserAttribute</c> / class / style / data-bs-theme, then
         /// emits the head, body and closing tag.
         /// </summary>
+        /// <remarks>
+        /// A page fills <see cref="Head"/> and <see cref="Body"/>; a document read by the parser
+        /// brings its content as children instead. Once there are children, they are the
+        /// document and are written as they are, so a parsed document neither loses its content
+        /// nor gains a second, empty head and body.
+        /// </remarks>
         /// <param name="builder">The string builder.</param>
         /// <param name="deep">The call depth.</param>
         public override void ToString(StringBuilder builder, int deep)
         {
             builder.Append('<');
             builder.Append(ElementName);
-            foreach (var attribute in Attributes)
-            {
-                builder.Append(' ');
-                attribute.ToString(builder, 0);
-            }
+            WriteAttributes(builder);
             builder.Append('>');
 
-            Head.ToString(builder, deep + 1);
-            Body.ToString(builder, deep + 1);
+            if (Elements.Any())
+            {
+                foreach (var v in Elements.Where(x => x is not null))
+                {
+                    v.ToString(builder, deep + 1);
+                }
+            }
+            else
+            {
+                Head.ToString(builder, deep + 1);
+                Body.ToString(builder, deep + 1);
+            }
 
-            builder.AppendLine();
+            if (!Inline)
+            {
+                builder.AppendLine();
+            }
+
             builder.Append("</");
             builder.Append(ElementName);
             builder.Append(">");
-            builder.Append("\n");
+
+            if (!Inline)
+            {
+                builder.Append("\n");
+            }
         }
 
         /// <summary>

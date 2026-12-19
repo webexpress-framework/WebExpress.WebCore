@@ -76,7 +76,28 @@ namespace WebExpress.WebCore.WebIdentity
             internal IIdentity Identity;
             internal IdentityTokenPair Pair;
             internal bool Changed;
+
+            // the login grant behind the identity; null for a personal access token, which no
+            // interactive confirmation can be bound to
+            internal string Grant;
+
+            // the end every credential of the grant shares
+            internal DateTimeOffset? GrantExpiresAt;
+
+            /// <summary>
+            /// Takes the grant and its end from an access token, or clears both.
+            /// </summary>
+            /// <param name="token">The access token, or null.</param>
+            internal void TakeGrant(string token)
+            {
+                (Grant, GrantExpiresAt) = GrantOf(token);
+            }
         }
+
+        /// <summary>
+        /// Gets the elevation manager, resolved on use because it is created after this manager.
+        /// </summary>
+        private WebElevation.ElevationManager ElevationManager => _componentHub?.ElevationManager as WebElevation.ElevationManager;
 
         /// <summary>
         /// Converts a verified identity into a credential-free snapshot and queues protected token cookies.
@@ -94,8 +115,10 @@ namespace WebExpress.WebCore.WebIdentity
             var state = _authenticationStates.GetOrCreateValue(request);
             state.Identity = snapshot;
             state.Pair = pair;
+            state.TakeGrant(pair.AccessToken);
             state.Changed = true;
             RegenerateSession(request);
+            ElevationManager?.EndGrant(request);
             Metrics?.Logins.Increment("success");
             Metrics?.RecordActiveUser(snapshot.Id);
             return pair;
@@ -117,12 +140,14 @@ namespace WebExpress.WebCore.WebIdentity
                 // keeps the page's script from asking again on every page
                 state.Identity = null;
                 state.Pair = null;
+                state.TakeGrant(null);
                 state.Changed = true;
                 return null;
             }
             // a grant that may no longer act is not renewed either; its cookies are removed as above
             state.Identity = Confirm(ValidateAccessToken(pair.AccessToken, request.ApplicationContext), pair.AccessToken, request);
             state.Pair = state.Identity is not null ? pair : null;
+            state.TakeGrant(state.Identity is not null ? pair.AccessToken : null);
             state.Changed = true;
             return state.Pair;
         }
@@ -139,9 +164,64 @@ namespace WebExpress.WebCore.WebIdentity
             var state = _authenticationStates.GetOrCreateValue(request);
             state.Identity = null;
             state.Pair = null;
+            state.TakeGrant(null);
             state.Changed = true;
             RegenerateSession(request);
+            ElevationManager?.EndGrant(request);
             Metrics?.Logouts.Increment();
+        }
+
+        /// <summary>
+        /// Returns the login grant behind the identity of a request - the one thing an
+        /// interactive confirmation of a privileged action can be bound to. A personal access
+        /// token has no grant: nobody is there to confirm anything.
+        /// </summary>
+        /// <param name="request">The HTTP request whose authentication context is being evaluated.</param>
+        /// <returns>The grant, or null when the request is anonymous or carries a personal access token.</returns>
+        internal string GetCurrentGrant(IRequest request)
+        {
+            if (GetCurrentIdentity(request) is null || !_authenticationStates.TryGetValue(request, out var state))
+            {
+                return null;
+            }
+
+            return state.Grant;
+        }
+
+        /// <summary>
+        /// Returns when the login grant behind the identity of a request ends. Markers bound to
+        /// the grant are kept until then: past it, nothing bound to the grant is accepted anyway.
+        /// </summary>
+        /// <param name="request">The HTTP request whose authentication context is being evaluated.</param>
+        /// <returns>The end of the grant, or null when the request carries none.</returns>
+        internal DateTimeOffset? GetCurrentGrantExpiry(IRequest request)
+        {
+            return GetCurrentGrant(request) is not null && _authenticationStates.TryGetValue(request, out var state)
+                ? state.GrantExpiresAt
+                : null;
+        }
+
+        /// <summary>
+        /// Reads the grant claim of an access token this manager verified or issued, and the end
+        /// the grant shares with every credential issued for it.
+        /// </summary>
+        /// <param name="token">The access token.</param>
+        /// <returns>The grant and its end, or nulls.</returns>
+        private static (string Grant, DateTimeOffset? ExpiresAt) GrantOf(string token)
+        {
+            if (string.IsNullOrEmpty(token))
+            {
+                return (null, null);
+            }
+
+            var jwt = new Microsoft.IdentityModel.JsonWebTokens.JsonWebToken(token);
+
+            if (!jwt.TryGetPayloadValue<string>("grant", out var grant) || string.IsNullOrEmpty(grant))
+            {
+                return (null, null);
+            }
+
+            return (grant, jwt.TryGetPayloadValue<long>("grant_exp", out var expires) ? DateTimeOffset.FromUnixTimeSeconds(expires) : null);
         }
 
         /// <summary>
@@ -177,7 +257,10 @@ namespace WebExpress.WebCore.WebIdentity
             }
             // kept for the rest of the request: a page checks policies once per protected fragment, and
             // each check would otherwise verify the signature again. unchanged state queues no cookies
-            _authenticationStates.GetOrCreateValue(request).Identity = identity;
+            var current = _authenticationStates.GetOrCreateValue(request);
+            current.Identity = identity;
+            // only the browser credential belongs to a sign-in; a bearer token carries no grant
+            current.TakeGrant(identity is not null && request.Header.Authorization is null ? token : null);
             return identity;
         }
 
@@ -222,6 +305,8 @@ namespace WebExpress.WebCore.WebIdentity
         /// <param name="response">The outgoing response governed by the authentication transport contract.</param>
         public void ApplyAuthenticationCookies(IRequest request, IResponse response)
         {
+            // confirmations of privileged actions travel with the sign-in they are bound to
+            ElevationManager?.ApplyElevationCookies(request, response);
             if (request is null || response is null || !_authenticationStates.TryGetValue(request, out var state) || !state.Changed) { return; }
             response.Header.CacheControl = "no-store";
             var expiration = state.Pair?.RememberMe == true ? state.Pair.RefreshTokenExpiresAt : (DateTimeOffset?)null;

@@ -1,5 +1,4 @@
-﻿using System;
-using System.Collections.Generic;
+﻿using System.Collections.Generic;
 using System.Linq;
 
 namespace WebExpress.WebCore.WebHtml
@@ -24,24 +23,6 @@ namespace WebExpress.WebCore.WebHtml
         }
 
         /// <summary>
-        /// Gets or sets the alternate text.
-        /// </summary>
-        public string Alt
-        {
-            get => GetAttribute("alt");
-            set => SetAttribute("alt", value);
-        }
-
-        /// <summary>
-        /// Gets or sets the tooltip.
-        /// </summary>
-        public string Title
-        {
-            get => GetAttribute("title");
-            set => SetAttribute("title", value);
-        }
-
-        /// <summary>
         /// Gets or sets the destination uri.
         /// </summary>
         public string Href
@@ -55,8 +36,54 @@ namespace WebExpress.WebCore.WebHtml
         /// </summary>
         public TypeTarget Target
         {
-            get => (TypeTarget)Enum.Parse(typeof(TypeTarget), GetAttribute("target"));
+            get => TypeTargetExtensions.FromValue(GetAttribute("target"));
             set => SetAttribute("target", value.ToValue());
+        }
+
+        /// <summary>
+        /// Gets or sets the file name under which the resource is saved instead of being
+        /// navigated to; an empty string downloads it under its own name, null navigates.
+        /// </summary>
+        public string Download
+        {
+            get => GetAttributeOrFlag("download");
+            set => SetAttributeOrFlag("download", value);
+        }
+
+        /// <summary>
+        /// Gets or sets the relationship of the linked resource, such as noopener or nofollow.
+        /// </summary>
+        public string Rel
+        {
+            get => GetAttribute("rel");
+            set => SetAttribute("rel", value);
+        }
+
+        /// <summary>
+        /// Gets or sets the language of the linked resource.
+        /// </summary>
+        public string HrefLang
+        {
+            get => GetAttribute("hreflang");
+            set => SetAttribute("hreflang", value);
+        }
+
+        /// <summary>
+        /// Gets or sets the media type the linked resource is expected to have.
+        /// </summary>
+        public string Type
+        {
+            get => GetAttribute("type");
+            set => SetAttribute("type", value);
+        }
+
+        /// <summary>
+        /// Gets or sets how much of the referrer is sent when the link is followed.
+        /// </summary>
+        public string ReferrerPolicy
+        {
+            get => GetAttribute("referrerpolicy");
+            set => SetAttribute("referrerpolicy", value);
         }
 
         /// <summary>

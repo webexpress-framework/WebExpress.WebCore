@@ -70,15 +70,6 @@ namespace WebExpress.WebCore.WebHtml
         }
 
         /// <summary>
-        /// Gets or sets the tooltip.
-        /// </summary>
-        public string Title
-        {
-            get => GetAttribute("title");
-            set => SetAttribute("title", value);
-        }
-
-        /// <summary>
         /// Initializes a new instance of the class.
         /// </summary>
         public HtmlElementFieldButton()

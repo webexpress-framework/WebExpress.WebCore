@@ -204,6 +204,8 @@ namespace WebExpress.WebCore.WebPlugin
                     var attributeData = assembly.CustomAttributes
                         .FirstOrDefault(a => a.AttributeType == typeof(SystemPluginAttribute));
                     var dependency = attributeData.ConstructorArguments.FirstOrDefault().Value?.ToString();
+                    var iconData = assembly.CustomAttributes.FirstOrDefault(a => a.AttributeType == typeof(IconAttribute));
+                    var icon = iconData?.ConstructorArguments.FirstOrDefault().Value?.ToString();
                     var dependencies = dependency is not null
                         ? new List<string>([dependency])
                         : [];
@@ -213,6 +215,9 @@ namespace WebExpress.WebCore.WebPlugin
                         Assembly = assembly,
                         PluginId = id,
                         PluginName = assembly.GetName().Name.ToLowerInvariant(),
+                        Icon = !string.IsNullOrWhiteSpace(icon)
+                            ? RouteEndpoint.Combine(_httpServerContext?.Route, icon)
+                            : null,
                         Manufacturer = assembly.GetCustomAttribute<AssemblyCompanyAttribute>()?.Company,
                         Copyright = assembly.GetCustomAttribute<AssemblyCopyrightAttribute>()?.Copyright,
                         Version = assembly.GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion,

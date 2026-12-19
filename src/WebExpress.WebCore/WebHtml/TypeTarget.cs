@@ -58,5 +58,25 @@
                 _ => string.Empty,
             };
         }
+
+        /// <summary>
+        /// Reads the value of a target attribute. A missing target, as well as a frame name,
+        /// is no error: the attribute is read from markup that need not have been written
+        /// through <see cref="ToValue"/>.
+        /// </summary>
+        /// <param name="value">The value of the target attribute.</param>
+        /// <returns>The target; <see cref="TypeTarget.None"/> when no target is set.</returns>
+        public static TypeTarget FromValue(string value)
+        {
+            return value?.ToLowerInvariant() switch
+            {
+                null or "" => TypeTarget.None,
+                "_blank" => TypeTarget.Blank,
+                "_self" => TypeTarget.Self,
+                "_parent" => TypeTarget.Parent,
+                "_top" => TypeTarget.Top,
+                _ => TypeTarget.Framename,
+            };
+        }
     }
 }

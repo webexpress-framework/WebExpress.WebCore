@@ -29,7 +29,8 @@ namespace WebExpress.WebCore.WebHtml
         public string Value
         {
             get => GetAttribute("value");
-            set => SetAttribute("value", value);
+            // value="" submits nothing, while a missing value submits the label
+            set => SetAttributeAllowEmpty("value", value);
         }
 
         /// <summary>

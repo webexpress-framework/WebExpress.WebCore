@@ -33,6 +33,14 @@ namespace WebExpress.WebCore.WebHtml.Parser
         public IReadOnlyList<HtmlTokenAttribute> Attributes { get; }
 
         /// <summary>
+        /// Gets whether the start tag was written with a closing slash (<c>&lt;g/&gt;</c>). Html
+        /// ignores the slash on an element that is not void, svg and mathml honour it, so a
+        /// <see cref="HtmlTokenType.SelfClosingTag"/> of a void element without a slash and one
+        /// with a slash must be told apart.
+        /// </summary>
+        public bool HasSelfClosingFlag { get; internal init; }
+
+        /// <summary>
         /// Initializes a new end-of-file token.
         /// </summary>
         public HtmlToken()
@@ -78,6 +86,7 @@ namespace WebExpress.WebCore.WebHtml.Parser
             HtmlTokenType.Doctype => $"<!DOCTYPE {TagName}>",
             HtmlTokenType.Text => $"\"{Value}\"",
             HtmlTokenType.Comment => $"<!-- {Value} -->",
+            HtmlTokenType.CData => $"<![CDATA[{Value}]]>",
             HtmlTokenType.EndOfFile => "<EOF>",
             _ => base.ToString()
         };

@@ -1,4 +1,5 @@
-﻿using System.Text;
+﻿using System.Linq;
+using System.Text;
 
 namespace WebExpress.WebCore.WebHtml
 {
@@ -8,10 +9,18 @@ namespace WebExpress.WebCore.WebHtml
     /// </summary>
     public class HtmlElementMetadataTitle : HtmlElement, IHtmlElementMetadata
     {
+        private string _title;
+
         /// <summary>
-        /// The title.
+        /// Gets or sets the title text. It hides the global title attribute, which has no
+        /// meaning on the title element. A title read by the parser holds its text as a child
+        /// node, which is returned while no title has been set.
         /// </summary>
-        public string Title { get; set; }
+        public new string Title
+        {
+            get => _title ?? (Elements.Any() ? string.Concat(Elements.OfType<HtmlText>().Select(x => x.Value)) : null);
+            set => _title = value;
+        }
 
         /// <summary>
         /// Initializes a new instance of the class.
@@ -38,10 +47,15 @@ namespace WebExpress.WebCore.WebHtml
         /// <param name="deep">The call depth.</param>
         public override void ToString(StringBuilder builder, int deep)
         {
-            builder.AppendLine();
-            builder.Append(string.Empty.PadRight(deep));
+            if (!Inline)
+            {
+                builder.AppendLine();
+                builder.Append(string.Empty.PadRight(deep));
+            }
+
             builder.Append("<");
             builder.Append(ElementName);
+            WriteAttributes(builder);
             builder.Append(">");
 
             // the title is text - a page names itself after a record a user named - so it is

@@ -27,6 +27,75 @@ Access is denied unless it is granted. Every request to a page, REST API, resour
 
 `WebExpress:Security:PublicByDefault` set to `true` serves endpoints without a policy to everybody again. It is meant only for migrating an application whose public endpoints are not yet marked.
 
+## Privileged actions
+Policies decide whether a caller may do something at all. Some actions are dangerous enough that holding the right is not enough: the caller has to confirm them, or prove again who they are, right before they run - deleting an account, rotating a key, changing who may administer the application. The browser holding the sign-in may no longer be in the hands of the person who signed in, and a sign-in lasts for days. The elevation framework asks again at the moment that matters, much as an operating system asks before a program changes the system.
+
+### Declaring an action
+A privileged action is a public sealed class implementing `IPrivilegedAction`, discovered for every application its plugin serves:
+
+```csharp
+[Name("myplugin:action.deleteuser.name")]
+[Description("myplugin:action.deleteuser.description")]
+[Assurance(ElevationAssurance.Credential)]   // what has to be proven; the default
+[ElevationLifetime(300)]                     // how long a confirmation lasts, in seconds (default 300, at most 3600)
+[SingleUse]                                  // spent on the first execution
+public sealed class DeleteUserAction : IPrivilegedAction { }
+```
+
+|Assurance     |The caller ...                 |Protects against
+|--------------|-------------------------------|--------------------------------------
+|`Consent`     |confirms the action explicitly |accidental clicks, forged cross-site requests; leaves an audit record 
+|`Credential`  |enters the password again      |a stolen or unattended sign-in, a script injected into the page 
+|`MultiFactor` |proves a second factor         |a stolen password as well 
+
+A verifier of a higher level satisfies every action asking for a lower one. A consent cannot prove who sits in front of the browser - a script running in the page can confirm as well as the person can - so an action that has to withstand that asks for `Credential` or more.
+
+### Requiring it
+An endpoint declares the action; the check runs after its policies, so a caller who may not use the endpoint at all is refused as before and never asked anything:
+
+```csharp
+[Elevation<DeleteUserAction>(RequestMethod.DELETE)]   // only deletions; without a method every request
+public sealed class UsersApi : IRestApi { ... }
+```
+
+Code that learns the affected resource only from the request binds the confirmation to it, so a confirmation for one record cannot be spent on another:
+
+```csharp
+elevationManager.Demand<DeleteUserAction>(request, subject: "user:" + id);   // throws ElevationRequiredException
+var allowed = elevationManager.IsElevated(request, typeof(DeleteUserAction), "user:" + id);   // asks without spending
+var held = elevationManager.HoldsElevation(request, typeof(DeleteUserAction));               // any resource, allows nothing
+```
+
+`HoldsElevation` serves a notice that tells the caller of the confirmations held and offers to give them up; the WebApp shows its elevation notice with it, so a confirmation bound to a resource is visible too.
+
+### The round trip
+1. The unconfirmed request is answered `403` with `{"error":"elevation_required","elevation":{...}}` and the header `X-WebExpress-Elevation: required`. The body carries a challenge the server signed for the caller's sign-in, the action and the subject, the translated name and description, the account that confirms, whether the confirmation holds for one execution only (`singleUse`), and the one `method` the caller confirms with, together with the inputs it asks for.
+2. The caller proves it at `POST /api/auth/elevate?application=<id>` with `{"challenge":"...","method":"password","proof":{"password":"..."}}` and the header `X-WebExpress-Auth: 1`. The answer is `{"elevated":true,"expiresAt":...}`, or `403` with `elevation_failed` (try again), `elevation_rejected` (stale or foreign challenge; repeat the request for a fresh one) or `elevation_unavailable`. Failed proofs are throttled per identity (five per five minutes, answered `429`): each attempt is reserved in the token store every instance shares before the proof is checked, so parallel requests, also to several instances, never check more proofs than that; a right proof gives its attempt back.
+3. The confirmation arrives in an http-only, `SameSite=Strict` cookie of the application (`__Host-wx-elevation-...`), and the request is repeated unchanged.
+
+The WebUI transport does all of this for every control: it shows the prompt built from the challenge and sends the request again (see `WebExpress.WebUI/docs/js/elevation.md`). A page the browser navigates to cannot prompt before it exists. The server asks the identity providers for a prompt page (`IIdentityProvider.CreateElevationPrompt`; the WebApp renders one that opens the prompt and loads the page once confirmed) and falls back to the forbidden page explaining the requirement.
+
+### Guarantees
+- A confirmation is bound to the sign-in (its grant), the identity, the application, the action and the subject. Signing out or in again ends it; `DELETE /api/auth/elevate` gives up every confirmation of the sign-in, whichever copy of the cookie carries it - an older one, or the one another tab overwrote: it starts a new generation of the grant in the shared token store, and every confirmation of an earlier generation ends.
+- A challenge confirms once, within five minutes. A single-use confirmation is spent atomically, so two concurrent requests cannot both use it.
+- A confirmation that is not single-use ends after a pause as long as the lifetime of its action (`[ElevationLifetime]`): every use extends it, so the user working under it is not interrupted. No use carries it past eight hours after it was given (`ElevationManager.MaximumSpan`).
+- A personal access token never confirms anything and is never asked: nobody is there to ask. An endpoint that automation has to reach is not marked privileged.
+- Every step - challenged, granted, failed, rejected, used, dropped - is written to the log and announced on `IElevationManager.Audited` with the identity, action, subject, method, application and client address; the request and its proof never are.
+- Without a configured `WebExpress:Authentication` section and token store nothing can be confirmed, and privileged actions are refused.
+
+### Settings pages
+Every setting page asks for `ManageSettingsAction` (`Credential`): even a signed-in user enters the password again before the settings open, and the confirmation covers every setting page of the application until it is given up or the user pauses for 15 minutes. While the confirmation holds, every WebApp page - not only the setting pages - shows a notice that the user works with elevated rights and a button that gives them up; rights nobody sees are rights nobody gives back. Showing the notice does not extend the confirmation. A setting page that declares an `[Elevation<T>]` of its own keeps it instead. The requirement can be switched off for all setting pages, or the pause set in seconds (at most an hour); the security settings page shows the values in force:
+
+```json
+{ "WebExpress": { "Security": { "ElevateSettings": true, "ElevateSettingsLifetime": 1800 } } }
+```
+
+### One method per challenge
+A challenge offers exactly one method: the strongest that can serve the caller and reaches the level of the action. The level an action declares is a minimum, so an action that asks for `Consent` is confirmed with the password of a caller who has one, and with a mere confirmation only when no stronger method can serve them. Offering a choice would only invite the weaker proof. Among equally strong methods the first registered wins, so a plugin's method replaces the framework's. The confirmation endpoint accepts only the method the challenge offered.
+
+### Further methods
+The framework brings `ConsentElevationVerifier` (`consent`) and `PasswordElevationVerifier` (`password`, checked through the `LocalIdentityProvider` that knows the identity). A plugin adds a method - a one-time code, a security key, the approval of a second person - with a public sealed class implementing `IElevationVerifier`; it names its level, the inputs it asks for (`ElevationPromptField` with the kind `password`, `otp` or `text`) and decides alone whether a proof holds. A verifier of a plugin replaces the framework's one with the same method id. An identity signed in through OpenID Connect has no local password, so an action asking for `Credential` needs such a verifier to be confirmable at all.
+
 ## Health checks
 
 The container health endpoint is documented in the [Health model](https://github.com/webexpress-framework/WebExpress/blob/main/docs/development_guide.md#health-model) section of the Development Guide. WebCore provides `/health` globally, and applications contribute critical dependency checks as public sealed `IHealth` components in `WebExpress.WebCore.WebHealth`. The `HealthManager` discovers these components through the plugin and application lifecycle. The guide includes the component model, a database example, the HTTP contract, and Docker and Kubernetes probe configuration.

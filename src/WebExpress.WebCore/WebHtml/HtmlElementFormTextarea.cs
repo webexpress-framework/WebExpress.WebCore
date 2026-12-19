@@ -57,10 +57,10 @@ namespace WebExpress.WebCore.WebHtml
         /// <summary>
         /// Gets or sets whether the field is read-only.
         /// </summary>
-        public string Readonly
+        public bool Readonly
         {
-            get => GetAttribute("readonly");
-            set => SetAttribute("readonly", value);
+            get => HasAttribute("readonly");
+            set => SetFlag("readonly", value);
         }
 
         /// <summary>
@@ -115,6 +115,33 @@ namespace WebExpress.WebCore.WebHtml
         {
             get => GetAttribute("form");
             set => SetAttribute("form", value);
+        }
+
+        /// <summary>
+        /// Gets or sets whether the field is disabled; a disabled field is not submitted.
+        /// </summary>
+        public bool Disabled
+        {
+            get => HasAttribute("disabled");
+            set => SetFlag("disabled", value);
+        }
+
+        /// <summary>
+        /// Gets or sets the autofill hint.
+        /// </summary>
+        public string Autocomplete
+        {
+            get => GetAttribute("autocomplete");
+            set => SetAttribute("autocomplete", value);
+        }
+
+        /// <summary>
+        /// Gets or sets the name of the field that submits the text direction along with the text.
+        /// </summary>
+        public string DirName
+        {
+            get => GetAttribute("dirname");
+            set => SetAttribute("dirname", value);
         }
 
         /// <summary>

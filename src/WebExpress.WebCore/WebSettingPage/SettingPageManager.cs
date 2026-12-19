@@ -223,6 +223,25 @@ namespace WebExpress.WebCore.WebSettingPage
         }
 
         /// <summary>
+        /// Adds the confirmation every setting page requires to the attributes of a page. A page
+        /// that declares an elevation of its own keeps it: it asks for something more specific.
+        /// </summary>
+        /// <param name="attributes">The attributes of the setting page.</param>
+        /// <returns>The attributes, with the requirement where it applies.</returns>
+        private IEnumerable<Attribute> WithSettingsElevation(IEnumerable<Attribute> attributes)
+        {
+            var list = attributes?.ToList() ?? [];
+            var enabled = (_httpServerContext?.Host as HttpServer)?.Settings?.Security?.ElevateSettings ?? true;
+
+            if (enabled && !list.OfType<IElevationAttribute>().Any())
+            {
+                list.Add(new ElevationAttribute<ManageSettingsAction>());
+            }
+
+            return list;
+        }
+
+        /// <summary>
         /// Discovers and binds setting pages to an application.
         /// </summary>
         /// <param name="pluginContext">The context of the plugin whose setting pages are to be associated.</param>
@@ -711,7 +730,7 @@ namespace WebExpress.WebCore.WebSettingPage
                         Cache = cache,
                         Conditions = conditions,
                         IncludeSubPaths = includeSubPaths,
-                        Attributes = EndpointManager.GetAttributeInstances(attributes),
+                        Attributes = WithSettingsElevation(EndpointManager.GetAttributeInstances(attributes)),
                         PageTitle = title,
                         PageIcon = GetIcon(icon),
                         Scopes = scopes,

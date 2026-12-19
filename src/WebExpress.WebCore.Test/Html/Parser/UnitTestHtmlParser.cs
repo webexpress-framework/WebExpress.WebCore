@@ -523,7 +523,8 @@ namespace WebExpress.WebCore.Test.Html.Parser
         /// </summary>
         [Theory]
         [InlineData("<embed src=\"a.swf\">", typeof(HtmlElementEmbeddedEmbed))]
-        [InlineData("<keygen name=\"k\">", typeof(HtmlElementFormKeygen))]
+        [InlineData("<keygen name=\"k\">", typeof(HtmlElement))]
+        [InlineData("<meta charset=\"utf-8\">", typeof(HtmlElementMetadataMeta))]
         public void VoidElement_RoundTripsWithoutClosingTag(string markup, System.Type type)
         {
             var nodes = Parser.Parse(markup + "<p>after</p>");

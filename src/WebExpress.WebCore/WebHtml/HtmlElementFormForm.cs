@@ -69,6 +69,33 @@ namespace WebExpress.WebCore.WebHtml
         public new IEnumerable<IHtmlNode> Elements => base.Elements;
 
         /// <summary>
+        /// Gets or sets whether the browser may autofill the fields (on or off).
+        /// </summary>
+        public string Autocomplete
+        {
+            get => GetAttribute("autocomplete");
+            set => SetAttribute("autocomplete", value);
+        }
+
+        /// <summary>
+        /// Gets or sets whether the form is submitted without the constraint validation of the browser.
+        /// </summary>
+        public bool NoValidate
+        {
+            get => HasAttribute("novalidate");
+            set => SetFlag("novalidate", value);
+        }
+
+        /// <summary>
+        /// Gets or sets the relationship of the resource the form submits to.
+        /// </summary>
+        public string Rel
+        {
+            get => GetAttribute("rel");
+            set => SetAttribute("rel", value);
+        }
+
+        /// <summary>
         /// Initializes a new instance of the class.
         /// </summary>
         public HtmlElementFormForm()
@@ -83,6 +110,7 @@ namespace WebExpress.WebCore.WebHtml
         public HtmlElementFormForm(string text)
             : this()
         {
+            Add(new HtmlText(text));
         }
 
         /// <summary>
