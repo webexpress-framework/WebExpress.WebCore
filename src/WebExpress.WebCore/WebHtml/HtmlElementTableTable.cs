@@ -1,4 +1,5 @@
 ﻿using System.Collections.Generic;
+using System.Linq;
 using System.Text;
 
 namespace WebExpress.WebCore.WebHtml
@@ -6,6 +7,12 @@ namespace WebExpress.WebCore.WebHtml
     /// <summary>
     /// Represents a table, i.e. data with more than one dimension.
     /// </summary>
+    /// <remarks>
+    /// A table is built either through <see cref="Columns"/> and <see cref="Rows"/>, which are
+    /// wrapped into a thead and a tbody, or through its children, as the parser does with the
+    /// sections it reads. Both are written, the columns and rows first, so that neither way of
+    /// building it loses content.
+    /// </remarks>
     public class HtmlElementTableTable : HtmlElement, IHtmlElementTable
     {
         /// <summary>
@@ -29,6 +36,16 @@ namespace WebExpress.WebCore.WebHtml
         }
 
         /// <summary>
+        /// Initializes a new instance of the class.
+        /// </summary>
+        /// <param name="nodes">The content of the html element.</param>
+        public HtmlElementTableTable(params IHtmlNode[] nodes)
+            : this()
+        {
+            Add(nodes);
+        }
+
+        /// <summary>
         /// Convert to a string using a StringBuilder.
         /// </summary>
         /// <param name="builder">The string builder.</param>
@@ -37,13 +54,24 @@ namespace WebExpress.WebCore.WebHtml
         {
             ToPreString(builder, deep);
 
-            var column = new HtmlElementTableThead(Columns);
-            column.ToString(builder, deep + 1);
+            var count = builder.Length;
 
-            var body = new HtmlElementTableTbody(Rows.ToArray());
-            body.ToString(builder, deep + 1);
+            if (Columns?.Elements.Any() == true)
+            {
+                new HtmlElementTableThead(Columns) { Inline = Inline }.ToString(builder, deep + 1);
+            }
 
-            ToPostString(builder, deep);
+            if (Rows.Count > 0)
+            {
+                new HtmlElementTableTbody([.. Rows]) { Inline = Inline }.ToString(builder, deep + 1);
+            }
+
+            foreach (var v in Elements.Where(x => x is not null))
+            {
+                v.ToString(builder, deep + 1);
+            }
+
+            ToPostString(builder, deep, builder.Length > count);
         }
     }
 }

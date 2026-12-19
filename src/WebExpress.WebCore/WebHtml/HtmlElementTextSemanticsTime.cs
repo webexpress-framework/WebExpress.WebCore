@@ -18,6 +18,15 @@ namespace WebExpress.WebCore.WebHtml
         }
 
         /// <summary>
+        /// Gets or sets the machine-readable date or time the content stands for.
+        /// </summary>
+        public string DateTime
+        {
+            get => GetAttribute("datetime");
+            set => SetAttribute("datetime", value);
+        }
+
+        /// <summary>
         /// Initializes a new instance of the class.
         /// </summary>
         public HtmlElementTextSemanticsTime()

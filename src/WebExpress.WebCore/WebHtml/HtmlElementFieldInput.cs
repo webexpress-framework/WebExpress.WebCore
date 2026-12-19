@@ -48,10 +48,10 @@ namespace WebExpress.WebCore.WebHtml
         /// <summary>
         /// Gets or sets whether the field is read-only.
         /// </summary>
-        public string Readonly
+        public bool Readonly
         {
-            get => GetAttribute("readonly");
-            set => SetAttribute("readonly", value);
+            get => HasAttribute("readonly");
+            set => SetFlag("readonly", value);
         }
 
         /// <summary>
@@ -102,10 +102,10 @@ namespace WebExpress.WebCore.WebHtml
         /// <summary>
         /// Gets or sets whether multiple entries of file uploads and email inputs are possible.
         /// </summary>
-        public string Multiple
+        public bool Multiple
         {
-            get => GetAttribute("multiple");
-            set => SetAttribute("multiple", value);
+            get => HasAttribute("multiple");
+            set => SetFlag("multiple", value);
         }
 
         /// <summary>
@@ -178,6 +178,60 @@ namespace WebExpress.WebCore.WebHtml
         {
             get => GetAttribute("form");
             set => SetAttribute("form", value);
+        }
+
+        /// <summary>
+        /// Gets or sets the file types a file input offers for selection.
+        /// </summary>
+        public string Accept
+        {
+            get => GetAttribute("accept");
+            set => SetAttribute("accept", value);
+        }
+
+        /// <summary>
+        /// Gets or sets the autofill hint, such as off, email or current-password.
+        /// </summary>
+        public string Autocomplete
+        {
+            get => GetAttribute("autocomplete");
+            set => SetAttribute("autocomplete", value);
+        }
+
+        /// <summary>
+        /// Gets or sets the alternate text of an image button.
+        /// </summary>
+        public string Alt
+        {
+            get => GetAttribute("alt");
+            set => SetAttribute("alt", value);
+        }
+
+        /// <summary>
+        /// Gets or sets the image of an image button.
+        /// </summary>
+        public string Src
+        {
+            get => GetAttribute("src");
+            set => SetAttribute("src", value);
+        }
+
+        /// <summary>
+        /// Gets or sets the url a submit button sends the form to instead of the form action.
+        /// </summary>
+        public string FormAction
+        {
+            get => GetAttribute("formaction");
+            set => SetAttribute("formaction", value);
+        }
+
+        /// <summary>
+        /// Gets or sets the method a submit button sends the form with instead of the form method.
+        /// </summary>
+        public string FormMethod
+        {
+            get => GetAttribute("formmethod");
+            set => SetAttribute("formmethod", value);
         }
 
         /// <summary>

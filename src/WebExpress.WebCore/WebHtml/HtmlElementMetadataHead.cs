@@ -21,9 +21,10 @@ namespace WebExpress.WebCore.WebHtml
         private IEnumerable<HtmlElementMetadataMeta> _elementMeta = [];
 
         /// <summary>
-        /// Gets or sets the title.
+        /// Gets or sets the title of the document. It hides the global title attribute, which
+        /// has no meaning on the head.
         /// </summary>
-        public string Title
+        public new string Title
         {
             get => _elementTitle.Title;
             set => _elementTitle.Title = value;
@@ -183,6 +184,12 @@ namespace WebExpress.WebCore.WebHtml
             }
 
             foreach (var v in _elementMeta)
+            {
+                v.ToString(builder, deep + 1);
+            }
+
+            // a head read by the parser holds its title, meta and links as children
+            foreach (var v in Elements.Where(x => x is not null))
             {
                 v.ToString(builder, deep + 1);
             }

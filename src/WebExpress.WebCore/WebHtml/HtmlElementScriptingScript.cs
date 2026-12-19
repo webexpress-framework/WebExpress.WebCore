@@ -1,4 +1,5 @@
 ﻿using System;
+using System.Linq;
 using System.Text;
 
 namespace WebExpress.WebCore.WebHtml
@@ -8,10 +9,58 @@ namespace WebExpress.WebCore.WebHtml
     /// </summary>
     public class HtmlElementScriptingScript : HtmlElement, IHtmlElementScripting
     {
+        private string _code;
+
         /// <summary>
-        /// Gets or sets the text.
+        /// Gets or sets the script code. A script read by the parser holds its code as raw
+        /// child nodes, which are returned while no code has been set. A text node does not
+        /// count: script cannot be entity-encoded, so its value written verbatim could close
+        /// the element with "&lt;/script&gt;".
         /// </summary>
-        public string Code { get; set; }
+        public string Code
+        {
+            get => _code ?? (Elements.Any() ? string.Concat(Elements.OfType<HtmlRaw>().Select(x => x.Html)) : null);
+            set => _code = value;
+        }
+
+        /// <summary>
+        /// Gets or sets whether the script file is run as soon as it is loaded, without waiting
+        /// for the page to be parsed and regardless of the order of other scripts.
+        /// </summary>
+        public bool Async
+        {
+            get => HasAttribute("async");
+            set => SetFlag("async", value);
+        }
+
+        /// <summary>
+        /// Gets or sets the hash the script file must match; a file that was altered on its way
+        /// is not run.
+        /// </summary>
+        public string Integrity
+        {
+            get => GetAttribute("integrity");
+            set => SetAttribute("integrity", value);
+        }
+
+        /// <summary>
+        /// Gets or sets the cors mode in which the script file is fetched (anonymous or use-credentials).
+        /// </summary>
+        public string CrossOrigin
+        {
+            get => GetAttribute("crossorigin");
+            set => SetAttribute("crossorigin", value);
+        }
+
+        /// <summary>
+        /// Gets or sets whether the script is skipped by browsers that support modules, so a
+        /// fallback for older browsers does not run twice.
+        /// </summary>
+        public bool NoModule
+        {
+            get => HasAttribute("nomodule");
+            set => SetFlag("nomodule", value);
+        }
 
         /// <summary>
         /// Gets or sets the scripting language.
@@ -119,7 +168,7 @@ namespace WebExpress.WebCore.WebHtml
         {
             ToPreString(builder, deep);
 
-            if (!string.IsNullOrWhiteSpace(Code))
+            if (!string.IsNullOrEmpty(Code))
             {
                 // the code is emitted as written. dropping the line breaks outside a debug
                 // build saved a few bytes, but a line break is syntax in JavaScript: after

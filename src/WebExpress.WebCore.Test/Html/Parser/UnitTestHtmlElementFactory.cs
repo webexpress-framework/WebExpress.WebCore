@@ -124,25 +124,33 @@ namespace WebExpress.WebCore.Test.Html.Parser
         }
 
         /// <summary>
-        /// The 'keygen' tag is resolved to <see cref="HtmlElementFormKeygen"/>.
+        /// The elements of the living standard that had no factory entry are resolved to
+        /// their own classes instead of a generic element.
         /// </summary>
-        [Fact]
-        public void KnownTag_Keygen_ReturnsCorrectType()
+        [Theory]
+        [InlineData("dialog", typeof(HtmlElementInteractiveDialog))]
+        [InlineData("hgroup", typeof(HtmlElementSectionHgroup))]
+        [InlineData("search", typeof(HtmlElementSectionSearch))]
+        [InlineData("selectedcontent", typeof(HtmlElementFormSelectedcontent))]
+        public void KnownTag_LivingStandard_ReturnsCorrectType(string tagName, System.Type type)
         {
-            var element = HtmlElementFactory.Create("keygen");
-
-            Assert.IsType<HtmlElementFormKeygen>(element);
+            Assert.IsType(type, HtmlElementFactory.Create(tagName));
         }
 
         /// <summary>
-        /// The 'command' tag is resolved to <see cref="HtmlElementInteractiveCommand"/>.
+        /// The obsolete keygen, param and command have no class of their own; they are generic
+        /// elements, and the void ones are still written without an end tag.
         /// </summary>
-        [Fact]
-        public void KnownTag_Command_ReturnsCorrectType()
+        [Theory]
+        [InlineData("keygen", false)]
+        [InlineData("param", false)]
+        [InlineData("command", true)]
+        public void ObsoleteTag_ReturnsGenericElement(string tagName, bool closeTag)
         {
-            var element = HtmlElementFactory.Create("command");
+            var element = HtmlElementFactory.Create(tagName);
 
-            Assert.IsType<HtmlElementInteractiveCommand>(element);
+            Assert.Equal(typeof(HtmlElement), element.GetType());
+            Assert.Equal(closeTag, element.CloseTag);
         }
     }
 }

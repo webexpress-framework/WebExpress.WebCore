@@ -103,6 +103,99 @@ namespace WebExpress.WebCore.WebHtml.Parser
                 }
             }
 
+            // closes the innermost open element named in names, unless an element of the
+            // boundary is open inside it: a list item opened in a nested list must not close
+            // the item of the outer one
+            void CloseInScope(HashSet<string> names, HashSet<string> boundary)
+            {
+                for (var i = open.Count - 1; i >= 0; i--)
+                {
+                    if (names.Contains(open[i].TagName))
+                    {
+                        Close(open.Count - i);
+
+                        return;
+                    }
+
+                    if (boundary.Contains(open[i].TagName))
+                    {
+                        return;
+                    }
+                }
+            }
+
+            // closes everything opened inside the innermost open element named in keepers; a
+            // row, cell or table section is never part of the cell before it, and whatever that
+            // cell left open ends with it
+            void CloseAbove(HashSet<string> keepers)
+            {
+                for (var i = open.Count - 1; i >= 0; i--)
+                {
+                    if (keepers.Contains(open[i].TagName))
+                    {
+                        Close(open.Count - i - 1);
+
+                        return;
+                    }
+
+                    if (string.Equals(open[i].TagName, "template", StringComparison.OrdinalIgnoreCase))
+                    {
+                        return;
+                    }
+                }
+            }
+
+            void CloseIfCurrent(HashSet<string> names)
+            {
+                if (open.Count > 0 && names.Contains(open[^1].TagName))
+                {
+                    Close(1);
+                }
+            }
+
+            // html lets the end tag of some elements be left out; the next start tag closes
+            // them, as a browser does. Without this, <li>a<li>b nested the second item in the
+            // first and every renderer of the tree indented the list one level deeper.
+            void CloseImplied(string tagName)
+            {
+                if (ClosesParagraph.Contains(tagName))
+                {
+                    CloseInScope(Paragraph, ButtonScope);
+                }
+
+                switch (tagName.ToLowerInvariant())
+                {
+                    case "li":
+                        CloseInScope(ListItem, ListItemScope);
+                        break;
+                    case "dt" or "dd":
+                        CloseInScope(DefinitionItem, DefinitionScope);
+                        break;
+                    case "option":
+                        CloseIfCurrent(Option);
+                        break;
+                    case "optgroup":
+                        CloseIfCurrent(Option);
+                        CloseIfCurrent(OptionGroup);
+                        break;
+                    case "tr":
+                        CloseAbove(RowParent);
+                        break;
+                    case "td" or "th":
+                        CloseAbove(CellParent);
+                        break;
+                    case "thead" or "tbody" or "tfoot" or "caption" or "colgroup":
+                        CloseAbove(SectionParent);
+                        break;
+                    case "rt" or "rp":
+                        CloseInScope(RubyAnnotation, RubyScope);
+                        break;
+                    case "h1" or "h2" or "h3" or "h4" or "h5" or "h6":
+                        CloseIfCurrent(Heading);
+                        break;
+                }
+            }
+
             foreach (var token in tokens)
             {
                 switch (token.Type)
@@ -138,14 +231,14 @@ namespace WebExpress.WebCore.WebHtml.Parser
                         break;
 
                     case HtmlTokenType.SelfClosingTag:
-                        var selfClosing = HtmlElementFactory.Create(token.TagName);
-                        ApplyAttributes(selfClosing, token.Attributes);
+                        CloseImplied(token.TagName);
+                        var selfClosing = Create(token);
                         Target().Add(selfClosing);
                         break;
 
                     case HtmlTokenType.StartTag:
-                        var element = HtmlElementFactory.Create(token.TagName);
-                        ApplyAttributes(element, token.Attributes);
+                        CloseImplied(token.TagName);
+                        var element = Create(token);
                         Target().Add(element);
 
                         if (element.CloseTag && open.Count < MaxNestingDepth)
@@ -181,9 +274,42 @@ namespace WebExpress.WebCore.WebHtml.Parser
         }
 
         // ------------------------------------------------------------------
-        // Attribute mapping
+        // Element creation and attribute mapping
         // ------------------------------------------------------------------
 
+        /// <summary>
+        /// Creates the element for a start tag.
+        /// </summary>
+        /// <remarks>
+        /// A parsed element is written back as it was read: it is marked inline, so that no
+        /// line break or indentation is added between nodes whose whitespace the markup already
+        /// carries as text, and it carries exactly the attributes of the markup - none of the
+        /// defaults its constructor sets, such as the type of a script.
+        /// </remarks>
+        /// <param name="token">The start tag.</param>
+        /// <returns>The element.</returns>
+        private static HtmlElement Create(HtmlToken token)
+        {
+            var element = HtmlElementFactory.Create(token.TagName);
+
+            element.Inline = true;
+            element.ClearAttributes();
+            ApplyAttributes(element, token.Attributes);
+
+            return element;
+        }
+
+        /// <summary>
+        /// Applies the attributes of a start tag to an element.
+        /// </summary>
+        /// <remarks>
+        /// The value is decoded, since <see cref="HtmlAttribute"/> encodes what it writes;
+        /// stored as read, an <c>&amp;amp;</c> came back as <c>&amp;amp;amp;</c>. An empty value
+        /// is kept, because <c>alt=""</c> or <c>value=""</c> mean something else than a missing
+        /// attribute. A repeated attribute is ignored, as a browser keeps the first one.
+        /// </remarks>
+        /// <param name="element">The element.</param>
+        /// <param name="attributes">The attributes of the start tag.</param>
         private static void ApplyAttributes(HtmlElement element, IReadOnlyList<HtmlTokenAttribute> attributes)
         {
             if (attributes is null || attributes.Count == 0)
@@ -191,22 +317,61 @@ namespace WebExpress.WebCore.WebHtml.Parser
                 return;
             }
 
+            var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+
             foreach (var attr in attributes)
             {
-                if (!HtmlName.IsValidAttributeName(attr.Name))
+                if (!HtmlName.IsValidAttributeName(attr.Name) || !seen.Add(attr.Name))
                 {
                     continue;
                 }
 
-                if (attr.IsBoolean)
-                {
-                    element.AddUserAttribute(attr.Name);
-                }
-                else
-                {
-                    element.AddUserAttribute(attr.Name, attr.Value);
-                }
+                element.Add(attr.IsBoolean
+                    ? new HtmlAttributeNoneValue(attr.Name)
+                    : new HtmlAttribute(attr.Name, WebUtility.HtmlDecode(attr.Value)));
             }
         }
+
+        // ------------------------------------------------------------------
+        // Optional end tags
+        // ------------------------------------------------------------------
+
+        private static HashSet<string> Names(params string[] names) => new(names, StringComparer.OrdinalIgnoreCase);
+
+        /// <summary>
+        /// The start tags that close an open paragraph, since a paragraph cannot hold them.
+        /// </summary>
+        private static readonly HashSet<string> ClosesParagraph = Names(
+            "address", "article", "aside", "blockquote", "center", "details", "dialog", "dir",
+            "div", "dl", "dd", "dt", "fieldset", "figcaption", "figure", "footer", "form",
+            "h1", "h2", "h3", "h4", "h5", "h6", "header", "hgroup", "hr", "li", "listing", "main",
+            "menu", "nav", "ol", "p", "plaintext", "pre", "search", "section", "summary", "table",
+            "ul", "xmp");
+
+        /// <summary>
+        /// The elements that end the search for an open paragraph (the button scope of the
+        /// html standard): a paragraph outside them is not closed from inside.
+        /// </summary>
+        private static readonly HashSet<string> ButtonScope = Names(
+            "applet", "button", "caption", "html", "marquee", "math", "object", "svg", "table",
+            "td", "template", "th");
+
+        private static readonly HashSet<string> Paragraph = Names("p");
+        private static readonly HashSet<string> ListItem = Names("li");
+        private static readonly HashSet<string> ListItemScope = Names(
+            "ul", "ol", "menu", "applet", "button", "caption", "html", "marquee", "math",
+            "object", "svg", "table", "td", "template", "th");
+        private static readonly HashSet<string> DefinitionItem = Names("dt", "dd");
+        private static readonly HashSet<string> DefinitionScope = Names(
+            "dl", "applet", "button", "caption", "html", "marquee", "math", "object", "svg",
+            "table", "td", "template", "th");
+        private static readonly HashSet<string> Option = Names("option");
+        private static readonly HashSet<string> OptionGroup = Names("optgroup");
+        private static readonly HashSet<string> RowParent = Names("table", "thead", "tbody", "tfoot");
+        private static readonly HashSet<string> CellParent = Names("tr", "table", "thead", "tbody", "tfoot");
+        private static readonly HashSet<string> SectionParent = Names("table");
+        private static readonly HashSet<string> RubyAnnotation = Names("rt", "rp");
+        private static readonly HashSet<string> RubyScope = Names("ruby");
+        private static readonly HashSet<string> Heading = Names("h1", "h2", "h3", "h4", "h5", "h6");
     }
 }

@@ -19,15 +19,6 @@ namespace WebExpress.WebCore.WebHtml
         }
 
         /// <summary>
-        /// Gets or sets the writing direction. 
-        /// </summary>
-        public string Dir
-        {
-            get => GetAttribute("dir");
-            set => SetAttribute("dir", value);
-        }
-
-        /// <summary>
         /// Initializes a new instance of the class.
         /// </summary>
         public HtmlElementTextSemanticsBdi()

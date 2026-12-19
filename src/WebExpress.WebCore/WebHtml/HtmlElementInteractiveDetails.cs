@@ -13,6 +13,24 @@ namespace WebExpress.WebCore.WebHtml
         public new IEnumerable<IHtmlNode> Elements => base.Elements;
 
         /// <summary>
+        /// Gets or sets whether the content is shown.
+        /// </summary>
+        public bool Open
+        {
+            get => HasAttribute("open");
+            set => SetFlag("open", value);
+        }
+
+        /// <summary>
+        /// Gets or sets the group of details elements of which only one is open at a time.
+        /// </summary>
+        public string Name
+        {
+            get => GetAttribute("name");
+            set => SetAttribute("name", value);
+        }
+
+        /// <summary>
         /// Initializes a new instance of the class.
         /// </summary>
         public HtmlElementInteractiveDetails()

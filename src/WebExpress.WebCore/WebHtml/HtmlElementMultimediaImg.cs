@@ -10,21 +10,13 @@ namespace WebExpress.WebCore.WebHtml
     public class HtmlElementMultimediaImg : HtmlElement, IHtmlElementMultimedia
     {
         /// <summary>
-        /// Gets or sets the alternate text shown when the image cannot be displayed.
+        /// Gets or sets the alternate text shown when the image cannot be displayed. An empty
+        /// string is kept as <c>alt=""</c>, which marks the image as decorative; null removes it.
         /// </summary>
         public string Alt
         {
             get => GetAttribute("alt");
-            set => SetAttribute("alt", value);
-        }
-
-        /// <summary>
-        /// Gets or sets the tooltip.
-        /// </summary>
-        public string Title
-        {
-            get => GetAttribute("title");
-            set => SetAttribute("title", value);
+            set => SetAttributeAllowEmpty("alt", value);
         }
 
         /// <summary>
@@ -55,12 +47,49 @@ namespace WebExpress.WebCore.WebHtml
         }
 
         /// <summary>
-        /// Gets or sets the target.
+        /// Gets or sets the candidate images with their widths or pixel densities, so the
+        /// browser picks one that fits the screen.
         /// </summary>
-        public string Target
+        public string SrcSet
         {
-            get => GetAttribute("target");
-            set => SetAttribute("target", value);
+            get => GetAttribute("srcset");
+            set => SetAttribute("srcset", value);
+        }
+
+        /// <summary>
+        /// Gets or sets the display sizes that select a candidate from <see cref="SrcSet"/>.
+        /// </summary>
+        public string Sizes
+        {
+            get => GetAttribute("sizes");
+            set => SetAttribute("sizes", value);
+        }
+
+        /// <summary>
+        /// Gets or sets when the image is loaded (eager or lazy).
+        /// </summary>
+        public string Loading
+        {
+            get => GetAttribute("loading");
+            set => SetAttribute("loading", value);
+        }
+
+        /// <summary>
+        /// Gets or sets whether the image is decoded before it is shown (sync, async or auto).
+        /// </summary>
+        public string Decoding
+        {
+            get => GetAttribute("decoding");
+            set => SetAttribute("decoding", value);
+        }
+
+        /// <summary>
+        /// Gets or sets the priority of the image fetch relative to other resources (high, low or auto).
+        /// </summary>
+        public string FetchPriority
+        {
+            get => GetAttribute("fetchpriority");
+            set => SetAttribute("fetchpriority", value);
         }
 
         /// <summary>

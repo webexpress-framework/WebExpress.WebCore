@@ -33,6 +33,16 @@ namespace WebExpress.WebCore.WebHtml.Parser
             };
 
         /// <summary>
+        /// Determines whether a tag name denotes a void element, which has no content and no end tag.
+        /// </summary>
+        /// <param name="tagName">The tag name.</param>
+        /// <returns>True for a void element; otherwise, false.</returns>
+        internal static bool IsVoidElement(string tagName)
+        {
+            return tagName is not null && VoidElements.Contains(tagName);
+        }
+
+        /// <summary>
         /// Gets the character at the current position.
         /// </summary>
         private char Current => _position < _input.Length ? _input[_position] : '\0';

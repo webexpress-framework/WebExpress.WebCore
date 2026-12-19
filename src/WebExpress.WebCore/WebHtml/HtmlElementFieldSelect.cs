@@ -65,6 +65,33 @@ namespace WebExpress.WebCore.WebHtml
         }
 
         /// <summary>
+        /// Gets or sets whether more than one option can be selected.
+        /// </summary>
+        public bool Multiple
+        {
+            get => HasAttribute("multiple");
+            set => SetFlag("multiple", value);
+        }
+
+        /// <summary>
+        /// Gets or sets whether an option must be selected before the form can be submitted.
+        /// </summary>
+        public bool Required
+        {
+            get => HasAttribute("required");
+            set => SetFlag("required", value);
+        }
+
+        /// <summary>
+        /// Gets or sets the autofill hint.
+        /// </summary>
+        public string Autocomplete
+        {
+            get => GetAttribute("autocomplete");
+            set => SetAttribute("autocomplete", value);
+        }
+
+        /// <summary>
         /// Initializes a new instance of the class.
         /// </summary>
         public HtmlElementFieldSelect()

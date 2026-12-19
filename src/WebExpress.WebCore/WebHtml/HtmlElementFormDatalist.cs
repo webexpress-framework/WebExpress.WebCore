@@ -28,6 +28,7 @@ namespace WebExpress.WebCore.WebHtml
         public HtmlElementFormDatalist(string text)
             : this()
         {
+            Add(new HtmlText(text));
         }
 
         /// <summary>
