@@ -1,4 +1,5 @@
-﻿using Microsoft.AspNetCore.Http.Features;
+﻿using Microsoft.AspNetCore.Http;
+using Microsoft.AspNetCore.Http.Features;
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -12,6 +13,8 @@ namespace WebExpress.WebCore.WebMessage
     /// </summary>
     public class RequestHeaderFields
     {
+        private readonly IHeaderDictionary _headers;
+
         /// <summary>
         /// Gets the host.
         /// </summary>
@@ -160,6 +163,8 @@ namespace WebExpress.WebCore.WebMessage
         {
             var requestFeature = contextFeatures.Get<IHttpRequestFeature>();
 
+            _headers = requestFeature.Headers;
+
             Host = requestFeature.Headers.Host;
             Connection = requestFeature.Headers.Connection;
             ContentType = requestFeature.Headers.ContentType;
@@ -188,6 +193,22 @@ namespace WebExpress.WebCore.WebMessage
             Cookies = ParseCookies(requestFeature.Headers.Cookie);
 
             Authorization = RequestAuthorization.Parse(requestFeature.Headers.Authorization);
+        }
+
+        /// <summary>
+        /// Returns the value of a header by its name, for a protocol whose headers have no
+        /// property of their own.
+        /// </summary>
+        /// <param name="name">The name of the header. Case is ignored.</param>
+        /// <returns>
+        /// The value, the values of a repeated header joined by commas, or <see langword="null"/>
+        /// when the request does not carry the header.
+        /// </returns>
+        public string GetValue(string name)
+        {
+            return !string.IsNullOrWhiteSpace(name) && _headers is not null && _headers.TryGetValue(name, out var values)
+                ? values.ToString()
+                : null;
         }
 
         /// <summary>
