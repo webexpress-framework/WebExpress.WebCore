@@ -87,8 +87,8 @@ namespace WebExpress.WebCore.WebHtml
         /// </summary>
         public string DataTheme
         {
-            get => GetAttribute("data-bs-theme");
-            set => SetAttribute("data-bs-theme", value);
+            get => GetAttribute("data-wx-theme");
+            set => SetAttribute("data-wx-theme", value);
         }
 
         /// <summary>

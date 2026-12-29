@@ -32,7 +32,7 @@ namespace WebExpress.WebCore.WebHtml
         /// <summary>
         /// Convert to a string using a StringBuilder. Renders the opening tag
         /// together with any attributes added through
-        /// <c>AddUserAttribute</c> / class / style / data-bs-theme, then
+        /// <c>AddUserAttribute</c> / class / style / data-wx-theme, then
         /// emits the head, body and closing tag.
         /// </summary>
         /// <remarks>
