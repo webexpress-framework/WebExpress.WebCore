@@ -48,6 +48,7 @@ namespace WebExpress.WebCore.WebMessage
         private readonly string _contentSecurityPolicyHeader;
         private readonly string _hsts;
         private readonly Dictionary<string, string> _headers;
+        private readonly ForwardedClientResolver _clientResolver;
 
         /// <summary>
         /// Gets the SameSite attribute of cookies that do not set their own.
@@ -83,6 +84,7 @@ namespace WebExpress.WebCore.WebMessage
         /// <param name="settings">The configured overrides, or null for the built-in defaults.</param>
         public SecurityHeaders(SecuritySettings settings)
         {
+            _clientResolver = new ForwardedClientResolver(settings);
             _contentSecurityPolicy = settings?.ContentSecurityPolicy ?? DefaultContentSecurityPolicy;
             _contentSecurityPolicyHeader = settings?.ContentSecurityPolicyReportOnly == true
                 ? "Content-Security-Policy-Report-Only"
@@ -122,6 +124,18 @@ namespace WebExpress.WebCore.WebMessage
         public static string CreateNonce()
         {
             return Convert.ToBase64String(RandomNumberGenerator.GetBytes(16));
+        }
+
+        /// <summary>
+        /// Resolves the headers of the response to one request. HSTS is announced when the client
+        /// connected over https, also where a trusted proxy terminates tls in front of the server.
+        /// </summary>
+        /// <param name="context">The context of the request.</param>
+        /// <param name="nonce">The nonce the inline scripts of the response carry.</param>
+        /// <returns>The header names and values, without the switched-off ones.</returns>
+        public IEnumerable<KeyValuePair<string, string>> Resolve(IHttpContext context, string nonce)
+        {
+            return Resolve(_clientResolver.IsHttps(context), nonce);
         }
 
         /// <summary>

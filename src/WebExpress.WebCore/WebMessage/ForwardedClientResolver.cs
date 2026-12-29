@@ -1,4 +1,6 @@
-﻿using System.Collections.Generic;
+﻿using Microsoft.AspNetCore.Http.Features;
+using System;
+using System.Collections.Generic;
 using System.Linq;
 using System.Net;
 using System.Net.Sockets;
@@ -10,14 +12,16 @@ namespace WebExpress.WebCore.WebMessage
     /// Determines the address of the client behind a request. Behind a reverse proxy the
     /// connection always comes from the proxy, so the client is only named by the
     /// X-Forwarded-For header - which, being an ordinary header, any caller can also forge.
-    /// The header is therefore honoured only for connections from configured proxies.
+    /// The header is therefore honoured only for connections from configured proxies. The same
+    /// holds for X-Forwarded-Proto, which names the scheme the client used where the proxy
+    /// terminates tls and passes the request on over plain http.
     /// </summary>
     public sealed class ForwardedClientResolver
     {
         private readonly List<IPNetwork> _trustedProxies;
 
         /// <summary>
-        /// Gets the networks whose X-Forwarded-For header is honoured.
+        /// Gets the networks whose X-Forwarded-For and X-Forwarded-Proto headers are honoured.
         /// </summary>
         public IEnumerable<IPNetwork> TrustedProxies => _trustedProxies;
 
@@ -71,6 +75,38 @@ namespace WebExpress.WebCore.WebMessage
             }
 
             return peer;
+        }
+
+        /// <summary>
+        /// Determines whether the client reached the server over https, either directly or
+        /// through a trusted proxy that terminates tls.
+        /// </summary>
+        /// <remarks>
+        /// Read from the features instead of the request, because a response is also sent for a
+        /// request that was too malformed to be built.
+        /// </remarks>
+        /// <param name="context">The context of the request.</param>
+        /// <returns>True when the client's own connection is encrypted; otherwise false.</returns>
+        public bool IsHttps(IHttpContext context)
+        {
+            var requestFeature = context?.Features?.Get<IHttpRequestFeature>();
+
+            if (string.Equals(requestFeature?.Scheme, Uri.UriSchemeHttps, StringComparison.OrdinalIgnoreCase))
+            {
+                return true;
+            }
+
+            var peer = (context?.RemoteEndPoint as IPEndPoint)?.Address;
+
+            if (peer is null || !IsTrusted(Normalize(peer)))
+            {
+                return false;
+            }
+
+            // several proxies list one scheme each, the one the client used first
+            var scheme = (requestFeature?.Headers?["X-Forwarded-Proto"].ToString() ?? string.Empty).Split(',')[0].Trim();
+
+            return scheme.Equals(Uri.UriSchemeHttps, StringComparison.OrdinalIgnoreCase);
         }
 
         /// <summary>

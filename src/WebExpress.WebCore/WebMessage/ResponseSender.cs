@@ -59,7 +59,7 @@ namespace WebExpress.WebCore.WebMessage
                 var allowConnectionSpecificHeaders = !IsHttp2OrHigher(context);
                 var nonce = SecurityHeaders.CreateNonce();
 
-                foreach (var header in _securityHeaders.Resolve(IsHttps(context), nonce))
+                foreach (var header in _securityHeaders.Resolve(context, nonce))
                 {
                     responseFeature.Headers[header.Key] = header.Value;
                 }
@@ -200,19 +200,6 @@ namespace WebExpress.WebCore.WebMessage
             return protocol is not null
                 && (protocol.StartsWith("HTTP/2", StringComparison.OrdinalIgnoreCase)
                     || protocol.StartsWith("HTTP/3", StringComparison.OrdinalIgnoreCase));
-        }
-
-        /// <summary>
-        /// Determines whether the request arrived over https, the only transport on which a
-        /// browser honours HSTS.
-        /// </summary>
-        /// <param name="context">The request context whose scheme is inspected.</param>
-        /// <returns>True for an https request; otherwise false.</returns>
-        private static bool IsHttps(IHttpContext context)
-        {
-            var scheme = context?.Features?.Get<IHttpRequestFeature>()?.Scheme;
-
-            return string.Equals(scheme, "https", StringComparison.OrdinalIgnoreCase);
         }
 
         /// <summary>
