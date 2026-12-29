@@ -457,6 +457,9 @@ namespace WebExpress.WebCore.WebStatusPage
 
             response.Content = content;
             response.Header.ContentLength = content?.Length ?? 0;
+            // not every response types itself - a 401 leaves it to its caller - and with nosniff the
+            // browser shows an untyped page as its source text
+            response.Header.ContentType = "text/html; charset=utf-8";
 
             return response;
         }
