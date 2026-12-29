@@ -113,6 +113,27 @@ namespace WebExpress.WebCore.Test.Manager
         }
 
         /// <summary>
+        /// Tests that a page matching several scopes of a fragment gets the fragment once, as it
+        /// would otherwise stand on the page twice with the same id.
+        /// </summary>
+        [Fact]
+        public void GetFragmentsOfSeveralScopes()
+        {
+            // arrange
+            var componentHub = UnitTestFixture.CreateAndRegisterComponentHubMock();
+            var application = componentHub.ApplicationManager.GetApplications(typeof(TestApplicationA)).FirstOrDefault();
+            var renderContext = UnitTestFixture.CrerateRenderContextMock(application, [typeof(TestScopeA), typeof(About)]);
+
+            // act
+            var fragments = componentHub.FragmentManager.GetFragments<TestFragmentA, TestSectionA>(application, renderContext?.PageContext?.Scopes).ToList();
+            var fragmentsBase = componentHub.FragmentManager.GetFragments<IFragment, TestSectionA>(application, renderContext?.PageContext?.Scopes).ToList();
+
+            // validation
+            Assert.Single(fragments);
+            Assert.Single(fragmentsBase);
+        }
+
+        /// <summary>
         /// Test the get fragment function of the fragment.
         /// </summary>
         [Theory]
