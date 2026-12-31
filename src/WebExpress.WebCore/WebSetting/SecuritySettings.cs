@@ -26,7 +26,9 @@ namespace WebExpress.WebCore.WebSetting
 
         /// <summary>
         /// The lifetime of the HSTS policy in seconds. It is sent on https responses only, since
-        /// browsers ignore it over plain http. Left unset, one year applies; zero switches it off.
+        /// browsers ignore it over plain http. Behind a proxy that terminates tls, the proxy has
+        /// to be listed in <see cref="TrustedProxies"/> and send <c>X-Forwarded-Proto</c>. Left
+        /// unset, one year applies; zero switches it off.
         /// </summary>
         public int? HstsMaxAge { get; set; }
 
@@ -70,6 +72,8 @@ namespace WebExpress.WebCore.WebSetting
         /// login throttle would otherwise treat all users as one. The header is honoured only on
         /// requests that come from one of these proxies, since any other client could use it to
         /// pick the address it is limited under. Left unset, the connection's own address is used.
+        /// The <c>X-Forwarded-Proto</c> header of these proxies tells whether the client connected
+        /// over https, which decides whether HSTS is announced.
         /// </summary>
         public List<string> TrustedProxies { get; set; }
 

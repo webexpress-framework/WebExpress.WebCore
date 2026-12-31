@@ -1,4 +1,5 @@
 using System;
+using System.Linq;
 using System.Runtime.CompilerServices;
 using System.Threading;
 
@@ -44,7 +45,33 @@ namespace WebExpress.WebCore.WebHtml
         /// <returns>The scope. Closing it restores the scope that was current before.</returns>
         public static IDisposable BeginScope()
         {
-            var scope = new Scope(_scope.Value);
+            return BeginScope(null);
+        }
+
+        /// <summary>
+        /// Starts counting the ids anew under a name of its own until the returned scope is closed.
+        /// </summary>
+        /// <remarks>
+        /// A response that is inserted into a page that is already open - a step of a wizard, the
+        /// form of a dialog - counts from the start like the page did, so both hand out the same
+        /// ids, and a label or an aria reference then points at the wrong field. An endpoint that
+        /// renders such a part opens a scope with a name that is fixed for the part: the ids stay
+        /// the same on every request and collide with neither the page nor another part.
+        /// </remarks>
+        /// <param name="name">
+        /// The name of the scope. It becomes part of the ids and is therefore limited to letters
+        /// and digits; null counts without a name.
+        /// </param>
+        /// <returns>The scope. Closing it restores the scope that was current before.</returns>
+        /// <exception cref="ArgumentException">Thrown when the name is empty or contains other characters.</exception>
+        public static IDisposable BeginScope(string name)
+        {
+            if (name is not null && (name.Length == 0 || !name.All(char.IsAsciiLetterOrDigit)))
+            {
+                throw new ArgumentException("The name of a scope consists of letters and digits.", nameof(name));
+            }
+
+            var scope = new Scope(_scope.Value, name is null ? "id_" : $"id_{name}_");
 
             _scope.Value = scope;
 
@@ -68,8 +95,8 @@ namespace WebExpress.WebCore.WebHtml
         /// Unused. Retained only for binary compatibility, see <paramref name="file"/>.
         /// </param>
         /// <returns>
-        /// A unique identifier of the form <c>id_{hex}</c> within a scope and <c>id_g{hex}</c>
-        /// outside of one.
+        /// A unique identifier of the form <c>id_{hex}</c> within a scope, <c>id_{name}_{hex}</c>
+        /// within a named one and <c>id_g{hex}</c> outside of any.
         /// </returns>
         public static string Create
         (
@@ -82,20 +109,26 @@ namespace WebExpress.WebCore.WebHtml
 
             if (scope is not null)
             {
-                return "id_" + scope.Next().ToString("X");
+                return scope.Prefix + scope.Next().ToString("X");
             }
 
             return "id_g" + Interlocked.Increment(ref _counter).ToString("X");
         }
 
         /// <summary>
-        /// The count of one scope opened by <see cref="BeginScope"/>.
+        /// The count of one scope opened by <see cref="BeginScope()"/>.
         /// </summary>
         /// <param name="previous">The scope that was current when this one was opened.</param>
-        private sealed class Scope(Scope previous) : IDisposable
+        /// <param name="prefix">What the ids of the scope start with.</param>
+        private sealed class Scope(Scope previous, string prefix) : IDisposable
         {
             private long _counter;
             private bool _closed;
+
+            /// <summary>
+            /// Gets what the ids of the scope start with.
+            /// </summary>
+            public string Prefix { get; } = prefix;
 
             /// <summary>
             /// Returns the next number of the scope.

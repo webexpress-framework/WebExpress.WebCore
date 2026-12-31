@@ -179,6 +179,8 @@ namespace WebExpress.WebCore.WebFragment.Model
                     .SelectMany(x => x.Value)
                     .Where(x => scopeSet.Contains(x.Key))
                     .SelectMany(x => x.Value)
+                    // a fragment filed under several of the scopes still appears once
+                    .DistinctBy(x => (x.Section, x.FragmentClass))
                     .OrderBy(x => x.Order)];
             }
         }
@@ -206,6 +208,8 @@ namespace WebExpress.WebCore.WebFragment.Model
                     .Where(x => scopeSet.Contains(x.Key))
                     .SelectMany(x => x.Value)
                     .Where(x => x.FragmentClass == fragment || fragment.IsAssignableFrom(x.FragmentClass))
+                    // a fragment filed under several of the scopes still appears once
+                    .DistinctBy(x => (x.Section, x.FragmentClass))
                     .OrderBy(x => x.Order)];
             }
         }

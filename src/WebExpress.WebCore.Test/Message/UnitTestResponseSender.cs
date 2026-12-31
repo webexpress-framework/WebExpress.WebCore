@@ -37,12 +37,20 @@ namespace WebExpress.WebCore.Test.Message
         /// <param name="scheme">The request scheme, "http" or "https".</param>
         /// <param name="response">The response to send.</param>
         /// <param name="settings">The security settings, or null for the built-in defaults.</param>
+        /// <param name="forwardedProto">The X-Forwarded-Proto value of the request, or null to send none.</param>
         /// <returns>The response feature and the body as text.</returns>
-        private static async Task<(IHttpResponseFeature Feature, string Body)> Send(string protocol, string scheme, IResponse response, SecuritySettings settings)
+        private static async Task<(IHttpResponseFeature Feature, string Body)> Send(string protocol, string scheme, IResponse response, SecuritySettings settings, string forwardedProto = null)
         {
             var features = new FeatureCollection();
             var body = new FakeResponseBodyFeature();
-            features.Set<IHttpRequestFeature>(new HttpRequestFeature { Protocol = protocol, Scheme = scheme, Headers = new HeaderDictionary() });
+            var headers = new HeaderDictionary();
+
+            if (forwardedProto is not null)
+            {
+                headers["X-Forwarded-Proto"] = forwardedProto;
+            }
+
+            features.Set<IHttpRequestFeature>(new HttpRequestFeature { Protocol = protocol, Scheme = scheme, Headers = headers });
             features.Set<IHttpResponseFeature>(new HttpResponseFeature { Headers = new HeaderDictionary() });
             features.Set<IHttpResponseBodyFeature>(body);
 
@@ -76,6 +84,30 @@ namespace WebExpress.WebCore.Test.Message
             var (feature, _) = await Send("HTTP/2", "https", new ResponseOK(), null);
 
             Assert.Equal("max-age=31536000", feature.Headers["Strict-Transport-Security"]);
+        }
+
+        /// <summary>
+        /// Tests that HSTS is announced where a trusted proxy terminates tls, and that the header
+        /// naming the scheme is believed from no one else. The requests arrive from 127.0.0.1.
+        /// </summary>
+        /// <param name="forwardedProto">The X-Forwarded-Proto value, or null to send none.</param>
+        /// <param name="trustedProxy">The configured proxy, or null for none.</param>
+        /// <param name="expected">Whether HSTS is expected.</param>
+        [Theory]
+        [InlineData("https", "127.0.0.1", true)]
+        [InlineData("HTTPS, http", "127.0.0.0/8", true)]
+        [InlineData("http", "127.0.0.1", false)]
+        [InlineData("http, https", "127.0.0.1", false)]
+        [InlineData(null, "127.0.0.1", false)]
+        [InlineData("https", "10.0.0.1", false)]
+        [InlineData("https", null, false)]
+        public async Task HstsFollowsTrustedProxy(string forwardedProto, string trustedProxy, bool expected)
+        {
+            var settings = trustedProxy is null ? null : new SecuritySettings { TrustedProxies = [trustedProxy] };
+
+            var (feature, _) = await Send("HTTP/1.1", "http", new ResponseOK(), settings, forwardedProto);
+
+            Assert.Equal(expected, feature.Headers.ContainsKey("Strict-Transport-Security"));
         }
 
         /// <summary>

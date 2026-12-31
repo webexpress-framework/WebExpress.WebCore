@@ -124,13 +124,46 @@ namespace WebExpress.WebCore.Test.Html
         }
 
         /// <summary>
+        /// Tests that a named scope repeats its own ids and shares none with the page or with
+        /// another part, because the part is inserted next to both.
+        /// </summary>
+        [Fact]
+        public void ScopeNamed()
+        {
+            // act
+            var page = CreateInScope(3);
+            var part = CreateInScope(3, "part1");
+            var repeated = CreateInScope(3, "part1");
+            var other = CreateInScope(3, "part2");
+
+            // validation
+            Assert.Equal("id_part1_1", part[0]);
+            Assert.Equal(part, repeated);
+            Assert.Equal(9, page.Concat(part).Concat(other).Distinct().Count());
+        }
+
+        /// <summary>
+        /// Tests that a name that would not make a plain id is refused.
+        /// </summary>
+        [Theory]
+        [InlineData("")]
+        [InlineData("a b")]
+        [InlineData("a_1")]
+        public void ScopeNameInvalid(string name)
+        {
+            // act & validation
+            Assert.Throws<ArgumentException>(() => DeterministicId.BeginScope(name));
+        }
+
+        /// <summary>
         /// Creates identifiers inside a scope of their own.
         /// </summary>
         /// <param name="count">The number of identifiers to create.</param>
+        /// <param name="name">The name of the scope, or null for one without.</param>
         /// <returns>The identifiers in the order they were created.</returns>
-        private static List<string> CreateInScope(int count)
+        private static List<string> CreateInScope(int count, string name = null)
         {
-            using var scope = DeterministicId.BeginScope();
+            using var scope = DeterministicId.BeginScope(name);
 
             return [.. Enumerable.Range(0, count).Select(_ => DeterministicId.Create())];
         }

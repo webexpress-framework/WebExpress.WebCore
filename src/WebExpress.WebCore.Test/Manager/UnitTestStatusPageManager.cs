@@ -19,7 +19,7 @@ namespace WebExpress.WebCore.Test.Manager
             var componentHub = UnitTestFixture.CreateAndRegisterComponentHubMock();
 
             // act
-            Assert.Equal(12, componentHub.StatusPageManager.StatusPages.Count());
+            Assert.Equal(15, componentHub.StatusPageManager.StatusPages.Count());
         }
 
         /// <summary>
@@ -180,6 +180,29 @@ namespace WebExpress.WebCore.Test.Manager
             Assert.Contains(expected, statusResponse?.Content?.ToString());
             Assert.Equal(length, normalized.Length);
             Assert.Equal(statusResponse?.Content?.ToString().Length, statusResponse?.Header?.ContentLength);
+        }
+
+        /// <summary>
+        /// Tests whether every status page is typed as html: the server sends nosniff, so a browser shows
+        /// a page without a type as its source text. The 401 is the response that names no type itself.
+        /// </summary>
+        [Theory]
+        [InlineData(400)]
+        [InlineData(401)]
+        [InlineData(404)]
+        [InlineData(500)]
+        public void StatusPagesAreHtml(int statusCode)
+        {
+            // arrange
+            var componentHub = UnitTestFixture.CreateAndRegisterComponentHubMock();
+            var application = componentHub.ApplicationManager.GetApplications(typeof(TestApplicationA)).FirstOrDefault();
+
+            // act
+            var statusResponse = componentHub.StatusPageManager.CreateStatusResponse("content", statusCode, application, UnitTestFixture.CreateHttpContextMock().Request);
+
+            // validation
+            Assert.Equal(statusCode, statusResponse?.Status);
+            Assert.Equal("text/html; charset=utf-8", statusResponse?.Header?.ContentType);
         }
 
         /// <summary>
