@@ -59,6 +59,27 @@ namespace WebExpress.WebCore.Test.Message
         }
 
         /// <summary>
+        /// Tests that a body no array can hold is rejected as too large before anything of it is
+        /// read, instead of failing with an internal error halfway through the upload.
+        /// </summary>
+        [Fact]
+        public async Task ContentLengthBeyondAnArrayIsTooLarge()
+        {
+            // arrange
+            var body = new MemoryStream(CreateBody(10));
+
+            // act
+            var exception = await Assert.ThrowsAsync<Microsoft.AspNetCore.Http.BadHttpRequestException>
+            (
+                () => Request.GetContentAsync(body, (long)Array.MaxLength + 1, CancellationToken.None)
+            );
+
+            // validation
+            Assert.Equal(413, exception.StatusCode);
+            Assert.Equal(0, body.Position);
+        }
+
+        /// <summary>
         /// Tests that a request without a body yields no content.
         /// </summary>
         [Fact]
@@ -102,7 +123,7 @@ namespace WebExpress.WebCore.Test.Message
             var body = CreateBody(5);
 
             // act
-            var content = await Request.GetContentAsync(new MemoryStream(body), long.MaxValue, CancellationToken.None);
+            var content = await Request.GetContentAsync(new MemoryStream(body), Array.MaxLength, CancellationToken.None);
 
             // validation
             Assert.Equal(body, content);

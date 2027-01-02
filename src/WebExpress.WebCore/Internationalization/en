@@ -31,6 +31,7 @@ httpserver.listen.exeption=Failed to set up an endpoint for the Uri {0}.
 httpserver.listen.inuse=The endpoint is already in use by another process, such as another WebExpress instance. The HttpServer is not started and the application exits. ({0})
 httpserver.http3=HTTP/3 (QUIC) is active on the endpoint {0}; the UDP port must be open in the firewall.
 httpserver.http3.unsupported=HTTP/3 is unavailable because the operating system provides no QUIC (on Linux install the libmsquic package). The endpoint {0} serves HTTP/1.1 and HTTP/2.
+httpserver.signingkey.public=The endpoint {0} can be reached from other machines, but WebExpress:Authentication:SigningKey is the public development key: anybody can sign a token for any user. Configure a random key of your own.
 httpserver.listener.try=If you do not have access rights follow the instruction as an administrator in the console: 
 httpserver.listener.windows=netsh http add urlacl url={0} user=everyone listen=yes
 
@@ -231,6 +232,7 @@ fragmentmanager.fragment=Fragment: '{0}' for application '{1}'.
 
 identitymanager.initialization=The identity manager has been initialized.
 identitymanager.authentication.invalid=The section WebExpress:Authentication cannot issue tokens: {0}
+identitymanager.login.failed=A sign-in from {0} to the application '{1}' failed.
 identitymanager.registerpermission=The permission '{0}' has been assigned to the application '{1}' and registered in the identity manager.
 identitymanager.duplicatepermission=The permission '{0}' has already been registered in the application '{1}'.
 identitymanager.registerpolicy=The policy '{0}' has been assigned to the application '{1}' and registered in the identity manager.

@@ -331,6 +331,12 @@ namespace WebExpress.WebCore
                 AddEndpoint(serverOptions, new EndpointSettings { Uri = settings.Cluster.Listen }, protocols);
             }
 
+            if (IdentityManager.UsesDevelopmentSigningKey(settings.Authentication)
+                && (settings.Endpoints ?? []).FirstOrDefault(x => !x.IsLoopback()) is { } exposed)
+            {
+                HttpServerContext.Log?.Warning(message: I18N.Translate("webexpress.webcore:httpserver.signingkey.public"), args: exposed.Uri);
+            }
+
             Kestrel = _webHost.Services.GetRequiredService<IServer>();
             Kestrel.StartAsync(this, ServerTokenSource.Token).GetAwaiter().GetResult();
 
@@ -1480,12 +1486,22 @@ namespace WebExpress.WebCore
                 return;
             }
 
-            if (httpContext.Request is Request bodyRequest)
+            // the whole body is held in memory, so it is read only for a request that is going to
+            // be handled: read up front, anybody could make the server hold an upload of the
+            // maximum size by sending it to an address that refuses them or does not exist
+            async Task<bool> TryReadBodyAsync()
             {
+                if (httpContext.Request is not Request bodyRequest)
+                {
+                    return true;
+                }
+
                 try
                 {
                     await bodyRequest.ReadContentAsync(httpContext.Features.Get<IHttpRequestLifetimeFeature>()?.RequestAborted
                         ?? CancellationToken.None);
+
+                    return true;
                 }
                 catch (Microsoft.AspNetCore.Http.BadHttpRequestException ex)
                 {
@@ -1497,6 +1513,25 @@ namespace WebExpress.WebCore
 
                     await SendAsync(httpContext, rejected);
 
+                    return false;
+                }
+            }
+
+            if (AuthenticationEndpoint.Matches(httpContext.Request))
+            {
+                // answered to callers who are not signed in yet, so the general limit - sized for
+                // the uploads of those who are - would be open to everybody here
+                if (httpContext.Features.Get<IHttpMaxRequestBodySizeFeature>() is { IsReadOnly: false } bodySize)
+                {
+                    bodySize.MaxRequestBodySize = Math.Min
+                    (
+                        bodySize.MaxRequestBodySize ?? long.MaxValue,
+                        AuthenticationEndpoint.MaximumBodySize
+                    );
+                }
+
+                if (!await TryReadBodyAsync())
+                {
                     return;
                 }
             }
@@ -1561,6 +1596,13 @@ namespace WebExpress.WebCore
 
                     return;
                 }
+            }
+
+            // ahead of the confirmation, which may be good for one request only and must not be
+            // spent on a body that is rejected
+            if (!await TryReadBodyAsync())
+            {
+                return;
             }
 
             // after the policies, so a caller who may not use the endpoint at all is refused as

@@ -25,6 +25,11 @@ namespace WebExpress.WebCore.WebIdentity
         private string _reportedAuthorityError;
 
         /// <summary>
+        /// The signing key in the settings files of the source repositories.
+        /// </summary>
+        internal const string DevelopmentSigningKey = "V2ViRXhwcmVzcy1EZXZlbG9wbWVudC1Pbmx5LUtleSEh";
+
+        /// <summary>
         /// Holds the validated trust boundary so weak secrets are rejected before any credential is signed.
         /// </summary>
         /// <param name="Signing">The deployment-wide HMAC signing credentials.</param>
@@ -58,6 +63,12 @@ namespace WebExpress.WebCore.WebIdentity
                     ArgumentException.ThrowIfNullOrWhiteSpace(settings.Issuer);
                     ArgumentException.ThrowIfNullOrWhiteSpace(settings.Audience);
                     var key = Convert.FromBase64String(settings.SigningKey ?? "");
+                    // RequireHttps marks a deployment meant for others; with a key everybody can
+                    // read in the source code, any visitor could sign a token for any identity
+                    if (settings.RequireHttps && UsesDevelopmentSigningKey(settings))
+                    {
+                        throw new ArgumentException("The signing key is the public development key. Configure a random key of your own.");
+                    }
                     if (key.Length < 32) { throw new ArgumentException("Authentication requires at least 256 random signing-key bits."); }
                     if (settings.AccessTokenLifetime < TimeSpan.FromSeconds(1) ||
                         settings.RefreshTokenLifetime <= settings.AccessTokenLifetime ||
@@ -75,6 +86,17 @@ namespace WebExpress.WebCore.WebIdentity
                     return _authority;
                 }
             }
+        }
+
+        /// <summary>
+        /// Tells whether tokens are signed with the key the development settings ship. It is part
+        /// of the public source code, so it protects nothing beyond the developer's own machine.
+        /// </summary>
+        /// <param name="settings">The authentication settings, or null when none are configured.</param>
+        /// <returns>True when the public key is configured.</returns>
+        internal static bool UsesDevelopmentSigningKey(AuthenticationSettings settings)
+        {
+            return string.Equals(settings?.SigningKey?.Trim(), DevelopmentSigningKey, StringComparison.Ordinal);
         }
 
         /// <summary>

@@ -31,6 +31,7 @@ httpserver.listen.exeption=Fehler beim Einrichten eines Endpunktes für die Uri 
 httpserver.listen.inuse=Der Endpunkt ist bereits durch einen anderen Prozess belegt, etwa eine weitere WebExpress-Instanz. Der HttpServer wird nicht gestartet und die Anwendung beendet. ({0})
 httpserver.http3=HTTP/3 (QUIC) ist auf dem Endpunkt {0} aktiv; der UDP-Port muss in der Firewall freigegeben sein.
 httpserver.http3.unsupported=HTTP/3 ist nicht verfügbar, da das Betriebssystem kein QUIC bereitstellt (unter Linux das Paket libmsquic installieren). Der Endpunkt {0} bedient HTTP/1.1 und HTTP/2.
+httpserver.signingkey.public=Der Endpunkt {0} ist von anderen Rechnern erreichbar, aber WebExpress:Authentication:SigningKey ist der öffentliche Entwicklungsschlüssel: Jeder kann damit ein Token für jeden Benutzer signieren. Einen eigenen zufälligen Schlüssel konfigurieren.
 httpserver.listener.try=Falls Ihnen Zugriffsrechte fehlen, führen Sie unter Windows folgende Anweisung als Administrator aus:
 httpserver.listener.windows=netsh http add urlacl url={0} user=Jeder listen=yes
 
@@ -231,6 +232,7 @@ fragmentmanager.fragment=Fragment: '{0}' für die Anwendung '{1}'.
 
 identitymanager.initialization=Der Identitymanager wurde initialisiert.
 identitymanager.authentication.invalid=Mit dem Abschnitt WebExpress:Authentication können keine Tokens ausgestellt werden: {0}
+identitymanager.login.failed=Eine Anmeldung von {0} an der Anwendung '{1}' ist fehlgeschlagen.
 identitymanager.registerpermission=Die Berechtigung '{0}' wurde der Anwendung '{1}' zugewiesen und im Identitymanager registriert.
 identitymanager.duplicatepermission=Die Berechtigung '{0}' wurde bereits in der Anwendung '{1}' registriert.
 identitymanager.registerpolicy=Die Policy '{0}' wurde der Anwendung '{1}' zugewiesen und im Identitymanager registriert.
