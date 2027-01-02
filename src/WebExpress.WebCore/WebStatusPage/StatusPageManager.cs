@@ -356,6 +356,8 @@ namespace WebExpress.WebCore.WebStatusPage
                     401 => new ResponseUnauthorized(!string.IsNullOrWhiteSpace(message) ? new StatusMessage(message) : null),
                     403 => new ResponseForbidden(!string.IsNullOrWhiteSpace(message) ? new StatusMessage(message) : null),
                     404 => new ResponseNotFound(!string.IsNullOrWhiteSpace(message) ? new StatusMessage(message) : null),
+                    413 => new ResponsePayloadTooLarge(!string.IsNullOrWhiteSpace(message) ? new StatusMessage(message) : null),
+                    501 => new ResponseNotImplemented(!string.IsNullOrWhiteSpace(message) ? new StatusMessage(message) : null),
                     500 => new ResponseInternalServerError(!string.IsNullOrWhiteSpace(message) ? new StatusMessage(message) : null),
                     _ => new ResponseInternalServerError(!string.IsNullOrWhiteSpace(message) ? new StatusMessage(message) : null),
                 };

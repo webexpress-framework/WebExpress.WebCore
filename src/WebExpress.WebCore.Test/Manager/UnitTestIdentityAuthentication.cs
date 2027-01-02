@@ -91,6 +91,23 @@ namespace WebExpress.WebCore.Test.Manager
         }
 
         /// <summary>
+        /// The key of the development settings is public, so a deployment that requires https - one
+        /// meant for others - must not sign with it; a developer's own machine may.
+        /// </summary>
+        /// <param name="requireHttps">Whether the deployment requires https.</param>
+        /// <param name="configured">Whether the key is accepted.</param>
+        [Theory]
+        [InlineData(true, false)]
+        [InlineData(false, true)]
+        public void DevelopmentSigningKeyIsRefusedWhereHttpsIsRequired(bool requireHttps, bool configured)
+        {
+            using var fixture = new AuthenticationFixture(requireHttps);
+            fixture.Settings.SigningKey = IdentityManager.DevelopmentSigningKey;
+
+            Assert.Equal(configured, fixture.Instance().IsAuthenticationConfigured(fixture.Application));
+        }
+
+        /// <summary>
         /// A page checks policies once per protected fragment; the identity behind a request is
         /// verified once and reused for the rest of it, while the next request verifies anew.
         /// </summary>

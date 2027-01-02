@@ -98,6 +98,10 @@ namespace WebExpress.WebCore.WebMessage
         /// </param>
         /// <param name="cancellationToken">Signals that the client gave up on the request.</param>
         /// <returns>The content as a byte array, or null if the body is empty.</returns>
+        /// <exception cref="Microsoft.AspNetCore.Http.BadHttpRequestException">
+        /// The body does not fit into one array. MaxRequestBodySize can be configured beyond that
+        /// size, and such a body is the client's to shrink rather than an internal error.
+        /// </exception>
         internal static async Task<byte[]> GetContentAsync(Stream body, long? contentLength, CancellationToken cancellationToken)
         {
             if (body is null || contentLength <= 0)
@@ -105,10 +109,15 @@ namespace WebExpress.WebCore.WebMessage
                 return null;
             }
 
+            if (contentLength > Array.MaxLength)
+            {
+                throw CreateTooLargeException();
+            }
+
             // the announced length is client-controlled, so it only caps the read; memory is
             // committed as bytes actually arrive, otherwise a slow client announcing a large
             // body would pin that much memory per connection before sending anything
-            var length = (int)Math.Min(contentLength ?? int.MaxValue, int.MaxValue);
+            var length = (int)(contentLength ?? Array.MaxLength);
             var buffer = new byte[Math.Min(length, InitialContentBufferSize)];
 
             var offset = 0;
@@ -133,8 +142,29 @@ namespace WebExpress.WebCore.WebMessage
                 return null;
             }
 
+            // without an announced length only a further byte tells a body that fits from one cut off
+            if (contentLength is null && offset == length
+                && await body.ReadAsync(new byte[1], cancellationToken).ConfigureAwait(false) > 0)
+            {
+                throw CreateTooLargeException();
+            }
+
             // the client announced more bytes than it actually sent; trim to what arrived
             return offset == length ? buffer : buffer[..offset];
+        }
+
+        /// <summary>
+        /// Creates the rejection of a body no array can hold, in the form Kestrel rejects one
+        /// over its own limit, so both are answered alike.
+        /// </summary>
+        /// <returns>The exception to throw.</returns>
+        private static Microsoft.AspNetCore.Http.BadHttpRequestException CreateTooLargeException()
+        {
+            return new Microsoft.AspNetCore.Http.BadHttpRequestException
+            (
+                "Request body too large.",
+                Microsoft.AspNetCore.Http.StatusCodes.Status413PayloadTooLarge
+            );
         }
 
         /// <summary>

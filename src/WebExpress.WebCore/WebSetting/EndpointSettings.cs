@@ -50,6 +50,18 @@ namespace WebExpress.WebCore.WebSetting
         }
 
         /// <summary>
+        /// Tells whether the endpoint can be reached from this machine only.
+        /// </summary>
+        /// <returns>True for localhost and the loopback addresses.</returns>
+        internal bool IsLoopback()
+        {
+            var host = GetBindingAddress().Host.Trim('[', ']');
+
+            return host.Equals("localhost", StringComparison.OrdinalIgnoreCase)
+                || (System.Net.IPAddress.TryParse(host, out var address) && System.Net.IPAddress.IsLoopback(address));
+        }
+
+        /// <summary>
         /// Determines whether a binding host stands for every address of the machine rather than
         /// naming one. Containers bind to <c>0.0.0.0</c> or <c>[::]</c> as a rule, and such a host
         /// names nothing a certificate could be issued for, so the hostname check must skip it.

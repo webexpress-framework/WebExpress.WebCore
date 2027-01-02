@@ -6,6 +6,7 @@ using System.Text.Json;
 using System.Threading.Tasks;
 using System;
 using System.Collections.Generic;
+using WebExpress.WebCore.Internationalization;
 using WebExpress.WebCore.WebComponent;
 using WebExpress.WebCore.WebElevation;
 using WebExpress.WebCore.WebMessage;
@@ -24,6 +25,17 @@ namespace WebExpress.WebCore.WebIdentity
         /// confirmation (DELETE).
         /// </summary>
         public const string ElevationPath = "/api/auth/elevate";
+
+        /// <summary>
+        /// The prefix of every address this endpoint answers.
+        /// </summary>
+        private const string PathPrefix = "/api/auth/";
+
+        /// <summary>
+        /// The largest body, in bytes, a request to this endpoint may carry. Credentials and proofs
+        /// are short, and the callers are not signed in yet, so nothing larger is worth holding.
+        /// </summary>
+        internal const int MaximumBodySize = 16384;
 
         private readonly IComponentHub _hub;
         private readonly IHttpServerContext _server;
@@ -56,6 +68,26 @@ namespace WebExpress.WebCore.WebIdentity
         }
 
         /// <summary>
+        /// Tells whether a request is addressed to this endpoint, before anything of it is read.
+        /// </summary>
+        /// <param name="request">The HTTP request.</param>
+        /// <returns>True when <see cref="HandleAsync"/> answers the request.</returns>
+        internal static bool Matches(IRequest request)
+        {
+            return PathOf(request).StartsWith(PathPrefix, StringComparison.Ordinal);
+        }
+
+        /// <summary>
+        /// Reads the path of a request without its host and query.
+        /// </summary>
+        /// <param name="request">The HTTP request.</param>
+        /// <returns>The path.</returns>
+        private static string PathOf(IRequest request)
+        {
+            return "/" + string.Join("/", request.Uri.PathSegments.Where(x => x is not UriPathSegmentRoot).Select(x => x.Value));
+        }
+
+        /// <summary>
         /// Returns null for ordinary routes so the server's normal routing remains authoritative.
         /// Authentication errors receive stable responses that contain neither passwords nor tokens.
         /// </summary>
@@ -63,8 +95,8 @@ namespace WebExpress.WebCore.WebIdentity
         /// <returns>The authentication response, or null when normal application routing should handle the request.</returns>
         public async Task<IResponse> HandleAsync(IRequest request)
         {
-            var path = "/" + string.Join("/", request.Uri.PathSegments.Where(x => x is not UriPathSegmentRoot).Select(x => x.Value));
-            if (!path.StartsWith("/api/auth/", StringComparison.Ordinal)) { return null; }
+            if (!Matches(request)) { return null; }
+            var path = PathOf(request);
             var response = await HandleCoreAsync(request, path);
             response.Header.CacheControl = "no-store";
             response.Header.CustomHeader["Pragma"] = "no-cache";
@@ -130,7 +162,15 @@ namespace WebExpress.WebCore.WebIdentity
                             var rememberMe = !body.RootElement.TryGetProperty("rememberMe", out var persistence) || persistence.GetBoolean();
                             var identity = _hub.IdentityProviderManager.GetProviders(application).OfType<LocalIdentityProvider>()
                                 .Select(x => x.Authenticate(username, password)).FirstOrDefault(x => x is not null);
-                            if (identity is null) { manager.Metrics?.Logins.Increment("failure"); return Unauthorized(); }
+                            if (identity is null)
+                            {
+                                manager.Metrics?.Logins.Increment("failure");
+                                // without the name: people type their password into that field by
+                                // mistake. The throttle above bounds how many lines a client causes
+                                _server.Log?.Warning(message: I18N.Translate("webexpress.webcore:identitymanager.login.failed",
+                                    _clientResolver.Resolve(request)?.ToString() ?? "unknown", application.ApplicationId));
+                                return Unauthorized();
+                            }
                             return SignedIn(manager.Login(identity, request, rememberMe));
                         }
                     case IdentityManager.RefreshPath:
@@ -342,7 +382,7 @@ namespace WebExpress.WebCore.WebIdentity
         /// <returns>The parsed and size-bounded JSON document owned by the caller.</returns>
         private static JsonDocument ReadBody(IRequest request)
         {
-            if (request is not Request concrete || concrete.Content is null || concrete.Content.Length > 16384 ||
+            if (request is not Request concrete || concrete.Content is null || concrete.Content.Length > MaximumBodySize ||
                 !string.Equals(request.Header.ContentType?.Split(';')[0].Trim(), "application/json", StringComparison.OrdinalIgnoreCase))
             {
                 throw new ArgumentException("An application/json body is required.");

@@ -317,6 +317,29 @@ namespace WebExpress.WebCore.Test.Manager
         }
 
         /// <summary>
+        /// A failed sign-in leaves a trace an administrator can act on; a successful one does not
+        /// look like an attack.
+        /// </summary>
+        /// <param name="password">The password sent.</param>
+        /// <param name="warnings">The expected number of warnings.</param>
+        /// <returns>A task that completes after the asynchronous assertions have finished.</returns>
+        [Theory]
+        [InlineData("correct", 0)]
+        [InlineData("wrong", 1)]
+        public async Task FailedLoginIsLogged(string password, int warnings)
+        {
+            using var fixture = new AuthenticationFixture();
+            var log = new global::WebExpress.WebCore.WebLog.Log { LogMode = global::WebExpress.WebCore.WebLog.LogMode.Off };
+            var server = UnitTestFixture.CreateHttpServerContextMock(configuration: fixture.Server.Configuration, log: log);
+            fixture.Hub.IdentityProviderManager.Register(new PasswordProvider(), fixture.Application);
+
+            await new AuthenticationEndpoint(fixture.Hub, server).HandleAsync(fixture.Request("X-WebExpress-Auth: 1\r\n", "POST",
+                "/api/auth/login", $"{{\"username\":\"alice\",\"password\":\"{password}\"}}"));
+
+            Assert.Equal(warnings, log.WarningCount);
+        }
+
+        /// <summary>
         /// Local login, renewal, and logout use the same protected cookies and expose no credentials in JSON.
         /// </summary>
         /// <returns>A task that completes after the asynchronous assertions have finished.</returns>
